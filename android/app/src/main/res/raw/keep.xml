@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The playback notification's buttons (play, pause, stop, skip) are looked
+     up by name at run time, so the release build's resource shrinker thinks
+     they are unused and strips them. Without them audio_service fails while
+     building the notification, before it can become a foreground service:
+     playback then has no wake lock or protection in the background, and the
+     phone stops it after a few minutes. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*" />
