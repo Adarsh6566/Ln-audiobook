@@ -329,7 +329,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                     crossAxisCount: 2,
                                     crossAxisSpacing: 12,
                                     mainAxisSpacing: 12,
-                                    childAspectRatio: 0.6,
+                                    childAspectRatio: 0.667,
                                   ),
                                   delegate: SliverChildBuilderDelegate(
                                     (c, i) => _GridTile(
@@ -455,6 +455,15 @@ class _StatusChips extends StatelessWidget {
                 label: Text(label),
                 selected: status == value,
                 showCheckmark: false,
+                selectedColor:
+                    Theme.of(context).colorScheme.primaryContainer,
+                labelStyle: TextStyle(
+                    color: status == value
+                        ? Theme.of(context).colorScheme.onPrimaryContainer
+                        : null,
+                    fontWeight: status == value
+                        ? FontWeight.w600
+                        : null),
                 onSelected: (_) => onStatus(value),
               ),
             ),
@@ -570,101 +579,96 @@ class _GridTile extends StatelessWidget {
           builder: (c, constraints) {
             final w = constraints.maxWidth;
             final file = AppServices.instance.library.coverFile(book);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      BookCover(
-                          title: book.title,
-                          kind: book.kind.name,
-                          width: w,
-                          radius: 0,
-                          coverFile: file),
-                      // Title bar: always on unless titles are hidden in
-                      // Settings. It carries the name when a first-page cover
-                      // is used (the page art has no clean title of its own).
-                      if (AppServices.instance.settings.coverTitles)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            color: Colors.black.withValues(alpha: 0.8),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 6),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(book.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13,
-                                          height: 1.2)),
-                                ),
-                                const SizedBox(width: 6),
-                                Icon(KindMarker.iconFor(book.kind.name),
-                                    size: 16,
-                                    color: Colors.white
-                                        .withValues(alpha: 0.85)),
-                              ],
+            // Paperback 2:3 art; title bar overlaps the bottom, progress
+            // is a 3dp edge line, kebab floats top-right. No caption
+            // strip: the tile stays slim.
+            return SizedBox(
+              width: w,
+              height: w * 1.5,
+              child: Stack(
+                children: [
+                  BookCover(
+                      title: book.title,
+                      kind: book.kind.name,
+                      width: w,
+                      radius: 0,
+                      coverFile: file),
+                  if (AppServices.instance.settings.coverTitles)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: progress == null ? 0 : 3,
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(book.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      height: 1.2)),
                             ),
-                          ),
-                        ),
-                      if (selected)
-                        Positioned(
-                          top: 8,
-                          left: 8,
-                          child: Icon(Icons.check_circle,
-                              color: scheme.primary),
-                        ),
-                      if (isFavourite(book))
-                        const Positioned(
-                          top: 8,
-                          right: 8,
-                          child: Icon(Icons.favorite,
-                              size: 20, color: Colors.white),
-                        ),
-                    ],
-                  ),
-                ),
-                // Caption strip below the art: progress + kebab, never an
-                // overlay menu on the art itself.
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: progress == null
-                            ? const SizedBox(height: 3)
-                            : SizedBox(
-                                height: 3,
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  backgroundColor: scheme.outlineVariant,
-                                ),
-                              ),
-                      ),
-                      SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: PopupMenuButton<String>(
-                          iconSize: 20,
-                          padding: EdgeInsets.zero,
-                          tooltip: 'Book options',
-                          onSelected: (action) =>
-                              handleBookAction(context, book, action),
-                          itemBuilder: (_) => bookMenuItems(book),
+                            const SizedBox(width: 6),
+                            Icon(KindMarker.iconFor(book.kind.name),
+                                size: 16,
+                                color: Colors.white
+                                    .withValues(alpha: 0.85)),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
+                  if (selected)
+                    Positioned(
+                      top: 40,
+                      right: 4,
+                      child: Icon(Icons.check_circle,
+                          color: scheme.primary),
+                    ),
+                  if (isFavourite(book))
+                    const Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Icon(Icons.favorite,
+                          size: 20, color: Colors.white),
+                    ),
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_vert,
+                          size: 20, color: Colors.grey),
+                      tooltip: 'Book options',
+                      padding: EdgeInsets.zero,
+                      onSelected: (action) =>
+                          handleBookAction(context, book, action),
+                      itemBuilder: (_) => bookMenuItems(book),
+                    ),
                   ),
-                ),
-              ],
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: SizedBox(
+                      height: 3,
+                      child: progress == null
+                          ? const SizedBox.shrink()
+                          : LinearProgressIndicator(
+                              value: progress,
+                              backgroundColor: Colors.white
+                                  .withValues(alpha: 0.25),
+                              valueColor:
+                                  const AlwaysStoppedAnimation<Color>(
+                                      Color(0xFF1E40AF)),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             );
           },
         ),

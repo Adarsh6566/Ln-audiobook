@@ -5,6 +5,15 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Slim grid tiles + violet status chips (user to verify on device)
+- Caption strip removed: tile is pure 2:3 art again (title bar
+  overlaps, 3dp dark-blue edge progress, transparent grey ⋯
+  top-right). Favourite moved top-left; selection tick sits below
+  the kebab so nothing overlaps.
+- Status chips: selected chip now uses the primary (violet)
+  container, not the muddy amber default.
+- Full restart (R). `dart analyze`: 0 errors, 0 warnings.
+
 ### 2026-11-20 — Monogram composition fix (user to verify on device)
 - Titles-off covers recomposed: art goes full-bleed and quiet
   (45%), monogram centered on top. No more motif/initial collisions.
