@@ -13,12 +13,14 @@ import 'background_play_card.dart';
 import 'book_index_screen.dart';
 import 'chapter_status.dart';
 import 'find_book_screen.dart';
+import 'onboarding_screen.dart';
 import 'photo_import_screen.dart';
 import 'reader_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'voice_card.dart';
 import 'voice_lab_screen.dart';
+import 'widgets/add_sheet.dart';
 import 'widgets/book_cover.dart';
 import 'widgets/kind_chip.dart';
 import 'widgets/mini_player.dart';
@@ -63,7 +65,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddMenu(context),
+        onPressed: () => showAddSheet(context),
         icon: const Icon(Icons.add),
         label: const Text('Add'),
       ),
@@ -94,7 +96,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   VoiceCard(voice: s.voice),
                   if (books.isNotEmpty) const BackgroundPlayCard(),
                   if (books.isEmpty)
-                    const _EmptyLibrary()
+                    // First run shows the 3-step onboarding; afterwards the
+                    // regular empty shelf stays (also for users who skipped
+                    // without adding anything).
+                    s.settings.onboarded
+                        ? const _EmptyLibrary()
+                        : const OnboardingScreen()
                   else ...[
                     _ContinueCard(book: books.first),
                     if (!_grid) ...[
@@ -373,88 +380,6 @@ class _SectionLabel extends StatelessWidget {
               letterSpacing: 1.4,
               color: theme.colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w700)),
-    );
-  }
-}
-
-void _showAddMenu(BuildContext context) {
-  showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheet) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _AddOption(
-              icon: Icons.search,
-              title: 'Find a book',
-              subtitle: 'Search free libraries and story sites by name',
-              onTap: () {
-                Navigator.pop(sheet);
-                openFindBook(context);
-              },
-            ),
-            _AddOption(
-              icon: Icons.add_link,
-              title: 'Web link',
-              subtitle: 'A web novel chapter or article',
-              onTap: () {
-                Navigator.pop(sheet);
-                openAddLink(context);
-              },
-            ),
-            _AddOption(
-              icon: Icons.menu_book,
-              title: 'PDF or EPUB file',
-              subtitle: 'Chapters are listed so you can pick one',
-              onTap: () {
-                Navigator.pop(sheet);
-                importFile(context);
-              },
-            ),
-            _AddOption(
-              icon: Icons.document_scanner_outlined,
-              title: 'Photos of pages',
-              subtitle: 'Take or choose photos of a printed book',
-              onTap: () {
-                Navigator.pop(sheet);
-                openPhotoImport(context);
-              },
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _AddOption extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _AddOption(
-      {required this.icon,
-      required this.title,
-      required this.subtitle,
-      required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      leading: CircleAvatar(
-        backgroundColor: scheme.primaryContainer,
-        foregroundColor: scheme.onPrimaryContainer,
-        child: Icon(icon),
-      ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle),
-      onTap: onTap,
     );
   }
 }

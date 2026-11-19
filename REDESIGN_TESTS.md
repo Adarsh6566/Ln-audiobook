@@ -1,0 +1,58 @@
+# Redesign test checklist (TEMP — delete after the test pass)
+
+Milestone rule: no `r`/`R` until a batch is announced complete.
+Full restart (R) after every batch. Test on the mid-range Android phone;
+spot-check Windows desktop where noted.
+
+## Batch 0 — already landed (retest in full pass)
+- [ ] Theme: Midnight Ink default; Paper / AMOLED / System all render;
+      Ember + Moss accents; Material You toggle (Android 12+)
+- [ ] Fonts: Fraunces titles, Inter UI, Literata reading, Telugu
+      fallback everywhere (no tofu in mixed text), JetBrains Mono log
+- [ ] Reader: sentence highlight + 3dp bar; read-dim; status strip
+      states (ready/buffered, preparing, fetching, offline, error +
+      detail sheet Retry + log link); tap-jump + toast; Back-to-current
+      pill; 72dp play; haptics; overflow menu (text/voice/continuous/
+      sleep-coming-soon/keys/report); keyboard shortcuts; text settings
+      sheet (face/size+live EN+TE preview/backgrounds); reader
+      backgrounds Night/Paper/Sepia/Sage/Black; Telugu line height
+- [ ] Shelf: pinned bar, filter button + sheet, grid/list toggle fixed
+      under header, square→paperback tiles, overlay bar + kind icon +
+      dark-blue progress, per-tile ⋯ menu, generated + EPUB covers
+- [ ] Voice Lab: voices/threads/benchmark/audio-files + confirm dialog
+- [ ] Covers: generated deterministic per book; EPUB art imported;
+      "Use generated cover" revert; 16 palettes
+- [ ] Settings: Look & feel dropdown + accent + dynamic + titles
+      switch; Reading face/background; AI key; Storage patterns
+
+## Batch 1 — streams landing (analyze-verified each)
+- [x] A: Add sheet LANDED + WIRED (FAB opens it; old menu deleted)
+- [x] B: Book index LANDED (header/Resume/statuses/search/>8/
+      jump-to-current/scrollbar/empty state)
+- [x] C: Find a book LANDED (autofocus+clear+Search btn, recents,
+      All/EN/TE toggle default All, grouped results, progress,
+      covers, Read/Download, empty state, key-gated AI card,
+      licensing sheet, error+Retry)
+- [x] D: Add web link LANDED (paste+clear, Chrome banner, method
+      chips, word count, next-link row, 300-char quote, Listen/Try
+      another/Open-in-browser, bot banner, multi-chapter notice) +
+      browser LANDED (URL pill, Use-this-page, hint, error+Retry)
+- [x] E: Photos flow LANDED (stepper, capture counter, reorder
+      list, engine cards + live estimate + no-key state, per-page
+      chips + cancel, review/save untouched; confidence tint +
+      rotate honestly skipped — need model/package changes)
+- [x] F: Settings regroup LANDED (Playback incl. speed default +
+      Voice Lab entry, Reading, Look&feel, AI chip, Storage note,
+      Help/About) + log LANDED (mono, newest-first, filters, Copy)
+- [x] G: Onboarding LANDED (3 steps, skip, shows once, empty shelf
+      kept for afterwards)
+
+## Batch 2 — not started
+- [ ] Bottom NavigationBar (Shelf/Add/Settings) + mini-player docking
+- [ ] Lock-screen art + notification actions on device
+- [ ] Scrubber drag on long chapters; sustained perf (no jank in
+      Reader while isolate synthesises)
+- [ ] Windows two-pane Reader; keyboard legend
+- [ ] First-page-as-cover (needs pdfrx decision + Dev Mode check)
+- [ ] Telugu Book flag + shelf Telugu chip
+- [ ] Widget + golden tests (EN + TE, 1.0x/2.0x), smoke test green

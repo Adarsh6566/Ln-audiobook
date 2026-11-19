@@ -5,6 +5,18 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Redesign batch 1 complete: 7 streams (FULL RESTART + test pass)
+All `dart analyze` clean (0 errors, 0 warnings), no logic/model
+changes except one `onboarded` flag. See REDESIGN_TESTS.md batch 1
+for the per-item test list — test everything at once now:
+- Add sheet wired to FAB (clipboard chip, Windows wording).
+- Book index, Find a book, Add web link + browser, Photos flow,
+  Settings regroup + log filters + Copy, Onboarding.
+- Deferred as team decisions (defaults kept): plain chip label, no
+  index overflow menu, strict TE filter, full-log copy, import
+  cycle accepted, no share_plus / package_info yet, material_ui
+  migration question parked.
+
 ### 2026-11-20 — Both titles + cover-titles switch + 6 new palettes (user to verify on device)
 - Grid tiles show both again: in-art title AND overlay bar (bar
   carries the name once first-page covers land). New "Titles on

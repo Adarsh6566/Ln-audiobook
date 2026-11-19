@@ -11,6 +11,7 @@ import '../web/page_fetcher.dart';
 import 'add_link_screen.dart';
 import 'book_index_screen.dart';
 import 'reader_screen.dart';
+import 'widgets/book_cover.dart';
 
 /// Type a novel's name. If lightnovel.to has it, tapping it reads the first
 /// chapter and starts the audiobook (later chapters follow the "next"
@@ -23,6 +24,12 @@ class FindBookScreen extends StatefulWidget {
   State<FindBookScreen> createState() => _FindBookScreenState();
 }
 
+/// Language filter for the displayed hits. Defaults to [all] (no filtering).
+/// A null hit language means "unknown" (most sources don't report one), so
+/// unknown passes the EN filter; TE is strict (only `te` hits) because that
+/// is exactly what Telugu Wikisource results carry.
+enum _LangFilter { all, en, te }
+
 class _FindBookScreenState extends State<FindBookScreen> {
   final _s = AppServices.instance;
   final _http = http.Client();
@@ -31,6 +38,12 @@ class _FindBookScreenState extends State<FindBookScreen> {
   FindResult? _result;
   bool _searching = false;
   String _lastQuery = '';
+
+  /// Recent searches, newest first, capped at 8. In-memory only: gone when
+  /// the screen is closed.
+  final _recent = <String>[];
+
+  _LangFilter _lang = _LangFilter.all;
 
   /// Downloads looked up on request while the novel *is* on lightnovel.to.
   List<SearchHit> _moreDownloads = const [];
@@ -68,6 +81,9 @@ class _FindBookScreenState extends State<FindBookScreen> {
       _aiHits = const [];
       _aiError = null;
       _lastQuery = q;
+      _recent.remove(q);
+      _recent.insert(0, q);
+      if (_recent.length > 8) _recent.removeRange(8, _recent.length);
     });
     final result =
         await findBook(q, LightNovelSource(_fetch), downloadSourcesFor(q, _http));
@@ -120,6 +136,55 @@ class _FindBookScreenState extends State<FindBookScreen> {
     if (hit.needsReview) return _openForReview(hit);
     return _readOnline(hit);
   }
+
+  /// Same destination as [openAddLink] in library_screen.dart (kept local
+  /// to avoid a library_screen <-> find_book_screen import cycle).
+  Future<void> _openAddLink() {
+    return Navigator.push(context,
+        MaterialPageRoute(builder: (_) => const AddLinkScreen()));
+  }
+
+  Future<void> _showOnlineInfo() {
+    return showModalBottomSheet<void>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('About “Read online”',
+                  style: Theme.of(c).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              const Text(
+                'These books come from lightnovel.to, a web-novel index '
+                '(fan translations included). Rights vary by title: some are '
+                'official, many are not, and pages can change or disappear. '
+                'If a book you own the rights to appears there and should '
+                'not, contact that site directly.',
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton.tonal(
+                  onPressed: () => Navigator.pop(c),
+                  child: const Text('Close'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool _passesLang(SearchHit h) => switch (_lang) {
+        _LangFilter.all => true,
+        _LangFilter.en => h.language == null || h.language == 'en',
+        _LangFilter.te => h.language == 'te',
+      };
 
   /// Runs [work] under a dialog whose text [work] can update.
   Future<T?> _withProgress<T>(String start, String? note,
@@ -243,26 +308,57 @@ class _FindBookScreenState extends State<FindBookScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final result = _result;
-    final downloads = result == null
+    final hasKey = _s.settings.hasApiKey;
+    final allDownloads = result == null
         ? const <SearchHit>[]
         : [...result.downloads, ..._moreDownloads];
+    final online =
+        result == null ? const <SearchHit>[] : result.online.where(_passesLang).toList();
+    final downloads = allDownloads.where(_passesLang).toList();
+    final aiHits = _aiHits.where(_passesLang).toList();
+    final failures = result?.failures ?? const <String, String>{};
+    final empty = result != null &&
+        online.isEmpty &&
+        downloads.isEmpty &&
+        aiHits.isEmpty &&
+        !_searching;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Find a book')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           TextField(
             controller: _query,
+            autofocus: true,
+            style: theme.textTheme.titleMedium,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _search(),
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintText: 'Novel or book name',
               border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                tooltip: 'Search',
-                icon: const Icon(Icons.search),
-                onPressed: _search,
-              ),
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _query.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _query.clear();
+                        setState(() {});
+                      },
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: _searching ? null : _search,
+              icon: const Icon(Icons.search),
+              label: const Text('Search'),
             ),
           ),
           const SizedBox(height: 8),
@@ -272,15 +368,66 @@ class _FindBookScreenState extends State<FindBookScreen> {
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          if (_searching)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
-              child: Center(child: CircularProgressIndicator()),
+          if (_recent.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Recent',
+                style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final r in _recent)
+                  ActionChip(
+                    label: Text(r),
+                    onPressed: _searching
+                        ? null
+                        : () {
+                            _query.text = r;
+                            _search();
+                          },
+                  ),
+              ],
             ),
+          ],
           if (result != null) ...[
-            if (result.online.isNotEmpty) ...[
-              const _Heading('On lightnovel.to · read chapter by chapter'),
-              for (final h in result.online) _HitTile(hit: h, onTap: _choose),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<_LangFilter>(
+                segments: const [
+                  ButtonSegment(value: _LangFilter.all, label: Text('All')),
+                  ButtonSegment(value: _LangFilter.en, label: Text('EN')),
+                  ButtonSegment(value: _LangFilter.te, label: Text('TE')),
+                ],
+                selected: {_lang},
+                onSelectionChanged: (s) => setState(() => _lang = s.first),
+                style: const ButtonStyle(
+                  minimumSize: WidgetStatePropertyAll(Size(0, 48)),
+                ),
+                showSelectedIcon: false,
+              ),
+            ),
+          ],
+          if (_searching) ...[
+            // The search API only returns when every source has answered,
+            // so per-source progress is not available: one bar for the
+            // whole search.
+            const SizedBox(height: 24),
+            const LinearProgressIndicator(),
+            const SizedBox(height: 8),
+            Text(
+              'Searching lightnovel.to, then the free libraries…',
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+          if (result != null && !_searching) ...[
+            if (online.isNotEmpty) ...[
+              _SectionHeader(text: 'Read online', onInfo: _showOnlineInfo),
+              for (final h in online) _HitTile(hit: h, onTap: _choose),
             ],
             if (result.rerouted)
               Padding(
@@ -295,34 +442,81 @@ class _FindBookScreenState extends State<FindBookScreen> {
                 ),
               ),
             if (downloads.isNotEmpty) ...[
-              const _Heading('Free downloads'),
-              for (final h in downloads) _HitTile(hit: h, onTap: _choose),
+              const _SectionHeader(text: 'Free ebooks'),
+              for (final entry in _groupBySource(downloads).entries) ...[
+                _SourceLabel(entry.key),
+                for (final h in entry.value) _HitTile(hit: h, onTap: _choose),
+              ],
             ],
             if (result.online.isNotEmpty && _moreDownloads.isEmpty) ...[
               const SizedBox(height: 12),
               _loadingMore
                   ? const Center(child: CircularProgressIndicator())
-                  : TextButton.icon(
-                      onPressed: _searchDownloads,
-                      icon: const Icon(Icons.download),
-                      label: const Text('Look for a free download instead'),
+                  : SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: TextButton.icon(
+                        onPressed: _searchDownloads,
+                        icon: const Icon(Icons.download),
+                        label:
+                            const Text('Look for a free download instead'),
+                      ),
                     ),
             ],
-            if (_aiHits.isNotEmpty) ...[
-              const _Heading('Suggested by the AI'),
-              for (final h in _aiHits) _HitTile(hit: h, onTap: _choose),
+            if (aiHits.isNotEmpty) ...[
+              const _SectionHeader(text: 'Suggested by the AI'),
+              for (final h in aiHits) _HitTile(hit: h, onTap: _choose),
             ],
-            for (final f in result.failures.entries)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text("${f.key} didn't answer: ${f.value}",
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: scheme.error)),
+            for (final f in failures.entries)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          "${f.key} didn't answer (${f.value}). "
+                          'The other sources still work — retry to ask it again.',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 48,
+                        child: OutlinedButton(
+                          onPressed: _searching ? null : _search,
+                          child: const Text('Retry'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            if (result.online.isEmpty && downloads.isEmpty) ...[
+            if (empty && failures.isEmpty) ...[
+              const SizedBox(height: 32),
+              Icon(Icons.search_off,
+                  size: 48, color: scheme.onSurfaceVariant),
+              const SizedBox(height: 12),
+              Text(
+                'No match. Try the author\'s name, or paste a link.',
+                style: theme.textTheme.bodyLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: _openAddLink,
+                  icon: const Icon(Icons.add_link),
+                  label: const Text('Add a web link'),
+                ),
+              ),
+            ],
+            if (empty && hasKey) ...[
               const SizedBox(height: 16),
               _AiCard(
-                hasKey: _s.settings.hasApiKey,
                 busy: _aiSearching,
                 error: _aiError,
                 onSearch: _askAi,
@@ -335,21 +529,62 @@ class _FindBookScreenState extends State<FindBookScreen> {
   }
 }
 
-class _Heading extends StatelessWidget {
-  final String text;
+/// Groups hits by source, keeping the order the first hit of each source
+/// appeared in.
+Map<String, List<SearchHit>> _groupBySource(List<SearchHit> hits) {
+  final groups = <String, List<SearchHit>>{};
+  for (final h in hits) {
+    groups.putIfAbsent(h.source, () => []).add(h);
+  }
+  return groups;
+}
 
-  const _Heading(this.text);
+class _SectionHeader extends StatelessWidget {
+  final String text;
+  final VoidCallback? onInfo;
+
+  const _SectionHeader({required this.text, this.onInfo});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final info = onInfo;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 24, 0, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(text.toUpperCase(),
+                style: theme.textTheme.labelMedium?.copyWith(
+                    letterSpacing: 1.4,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700)),
+          ),
+          if (info != null)
+            IconButton(
+              tooltip: 'About this section',
+              icon: const Icon(Icons.info_outline),
+              onPressed: info,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SourceLabel extends StatelessWidget {
+  final String source;
+
+  const _SourceLabel(this.source);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 24, 4, 6),
-      child: Text(text.toUpperCase(),
-          style: theme.textTheme.labelMedium?.copyWith(
-              letterSpacing: 1.4,
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w700)),
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
+      child: Text(source,
+          style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant)),
     );
   }
 }
@@ -360,55 +595,120 @@ class _HitTile extends StatelessWidget {
 
   const _HitTile({required this.hit, required this.onTap});
 
+  /// SearchHit only carries a chapter-count note (and no file size), so the
+  /// detail line is the note plus an EPUB tag for downloads.
+  String? _detailLine() {
+    final parts = [
+      if (hit.isDownload) 'EPUB',
+      if (hit.note != null) hit.note!,
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final coverUrl = hit.coverUrl;
+    final cover = coverUrl == null
+        ? BookCover(title: hit.title, width: 52)
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(
+              '$coverUrl',
+              width: 52,
+              height: 78,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  BookCover(title: hit.title, width: 52),
+            ),
+          );
     final lang = hit.language;
+    final detail = _detailLine();
     return Card(
-      child: ListTile(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
         onTap: () => onTap(hit),
-        leading: SizedBox(
-          width: 40,
-          child: hit.coverUrl == null
-              ? Icon(Icons.menu_book, color: scheme.primary)
-              : ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: Image.network('${hit.coverUrl}',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          Icon(Icons.menu_book, color: scheme.primary)),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              cover,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(hit.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall),
+                    if (hit.author != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(hit.author!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant)),
+                      ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Chip(
+                          label: Text(hit.source),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        if (lang != null)
+                          Chip(
+                            label: Text(lang.toUpperCase()),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                      ],
+                    ),
+                    if (detail != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant)),
+                      ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => onTap(hit),
+                        icon: Icon(hit.isDownload
+                            ? Icons.download
+                            : Icons.headphones),
+                        label:
+                            Text(hit.isDownload ? 'Download' : 'Read'),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+            ],
+          ),
         ),
-        title: Text(hit.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          [
-            if (hit.author != null) hit.author!,
-            hit.source + (lang == null ? '' : ' · ${lang.toUpperCase()}'),
-            if (hit.note != null) hit.note!,
-          ].join('\n'),
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
-        isThreeLine: hit.author != null || hit.note != null,
-        trailing: Icon(hit.isDownload ? Icons.download : Icons.headphones),
       ),
     );
   }
 }
 
 /// For novels neither lightnovel.to nor the free libraries have: ask Claude
-/// to search the whole web.
+/// to search the whole web. Only shown when the user has an API key.
 class _AiCard extends StatelessWidget {
-  final bool hasKey;
   final bool busy;
   final String? error;
   final VoidCallback onSearch;
 
-  const _AiCard(
-      {required this.hasKey,
-      required this.busy,
-      required this.error,
-      required this.onSearch});
+  const _AiCard({required this.busy, required this.error, required this.onSearch});
 
   @override
   Widget build(BuildContext context) {
@@ -422,13 +722,9 @@ class _AiCard extends StatelessWidget {
           children: [
             Text("Still can't find it?", style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
-            Text(
-              hasKey
-                  ? 'Let the AI search the web for a place to read it free '
-                      'online. Uses your Anthropic API key (a few cents).'
-                  : 'Add an Anthropic API key in Settings and the AI can '
-                      'search the whole web for niche web novels.',
-              style: theme.textTheme.bodyMedium,
+            const Text(
+              'Let Claude search the web for a place to read it free online. '
+              'Uses your Claude (Anthropic) API key and costs a few cents.',
             ),
             if (error != null) ...[
               const SizedBox(height: 8),
@@ -446,10 +742,13 @@ class _AiCard extends StatelessWidget {
                 Text('Searching the web…'),
               ])
             else
-              FilledButton.tonalIcon(
-                onPressed: hasKey ? onSearch : null,
-                icon: const Icon(Icons.travel_explore),
-                label: const Text('Search the web with AI'),
+              SizedBox(
+                height: 48,
+                child: FilledButton.tonalIcon(
+                  onPressed: onSearch,
+                  icon: const Icon(Icons.travel_explore),
+                  label: const Text('Search the web with AI'),
+                ),
               ),
           ],
         ),

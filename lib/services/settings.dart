@@ -40,6 +40,9 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   /// with custom first-page covers that carry their own titles).
   bool coverTitles = true;
 
+  /// Whether the first-run onboarding has been finished or skipped.
+  bool onboarded = false;
+
   /// Size of the chapter text on the reading screen.
   double textSize = 18;
 
@@ -67,6 +70,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
             const ['violet', 'ember', 'moss'], s.accent);
         s.dynamicColor = json['dynamicColor'] as bool? ?? s.dynamicColor;
         s.coverTitles = json['coverTitles'] as bool? ?? s.coverTitles;
+        s.onboarded = json['onboarded'] as bool? ?? s.onboarded;
         final savedFont = json['readerFont'] as String?;
         if (savedFont != null && savedFont.isNotEmpty) {
           s.readerFont = savedFont;
@@ -125,6 +129,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     String? readerFont,
     String? readerBackground,
     bool? coverTitles,
+    bool? onboarded,
   }) async {
     this.textSize = (textSize ?? this.textSize).clamp(14, 30).toDouble();
     this.threads = threads ?? this.threads;
@@ -145,6 +150,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
             ? this.readerBackground
             : readerBackground;
     this.coverTitles = coverTitles ?? this.coverTitles;
+    this.onboarded = onboarded ?? this.onboarded;
     await _save();
   }
 
@@ -175,6 +181,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'readerFont': readerFont,
       'readerBackground': readerBackground,
       'coverTitles': coverTitles,
+      'onboarded': onboarded,
       'customVoices': [for (final v in customVoices) voiceToJson(v)],
     }));
     notifyListeners();

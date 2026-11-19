@@ -10,13 +10,23 @@ import '../books/photo_book.dart';
 import '../library/library.dart';
 import '../services/app_services.dart';
 import 'book_index_screen.dart';
+import 'settings_screen.dart';
 
 /// Photos are scaled down to this long side: plenty for print, and keeps
 /// each well under the AI's 5 MB limit.
 const _maxSide = 2400.0;
 const _quality = 88;
 
+/// What one Claude page read costs, roughly, in US dollars. Shown as a live
+/// "N pages, about $X-$Y" estimate next to the engine choice.
+const _costLowPerPage = 0.02;
+const _costHighPerPage = 0.03;
+
 enum _Engine { device, ai }
+
+/// The visible stages of the photo flow: capture on the import screen,
+/// order the pages, read them, check the text, then save the book.
+const _stages = ['Capture', 'Order', 'Read', 'Review', 'Save'];
 
 /// Collect photos of book pages (camera or gallery), put them in order,
 /// read their text, then check it before it goes on the shelf.
@@ -40,8 +50,16 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
   String? _progress;
   bool _cancelled = false;
 
+  /// Which page the reader is on (0-based) and how many pages this run has.
+  /// UI-only mirrors of [_progress] driving the per-page status chips.
+  int _readIndex = 0;
+  int _readTotal = 0;
+
   bool get _canUseCamera => _picker.supportsImageSource(ImageSource.camera);
-  bool get _hasKey => AppServices.instance.settings.hasApiKey;
+
+  /// 0 Capture (no photos yet), 1 Order (photos ready), 2 Read (busy).
+  /// Review (3) and Save (4) are shown by the review screen below.
+  int get _stage => _progress != null ? 2 : (_pages.isEmpty ? 0 : 1);
 
   @override
   void initState() {
@@ -86,13 +104,17 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
     final pages = <List<String>>[];
     setState(() {
       _cancelled = false;
+      _readIndex = 0;
+      _readTotal = _pages.length;
       _progress = 'Reading page 1 of ${_pages.length}…';
     });
     try {
       for (final (i, photo) in _pages.indexed) {
         if (_cancelled) break;
-        setState(
-            () => _progress = 'Reading page ${i + 1} of ${_pages.length}…');
+        setState(() {
+          _readIndex = i;
+          _progress = 'Reading page ${i + 1} of ${_pages.length}…';
+        });
         pages.add(await reader.read(File(photo.path)));
       }
     } catch (e) {
@@ -133,41 +155,64 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final busy = _progress != null;
+    final settings = AppServices.instance.settings;
     return Scaffold(
       appBar: AppBar(title: const Text('Photos to audio')),
       body: Column(
         children: [
+          _FlowSteps(current: _stage),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(children: [
               if (_canUseCamera) ...[
                 Expanded(
                   child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 56)),
                     onPressed: busy ? null : _takePhoto,
                     icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Take photo'),
+                    label: const Text('Camera'),
                   ),
                 ),
                 const SizedBox(width: 12),
               ],
               Expanded(
                 child: FilledButton.tonalIcon(
+                  style:
+                      FilledButton.styleFrom(minimumSize: const Size(0, 56)),
                   onPressed: busy ? null : _choosePhotos,
                   icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Choose photos'),
+                  label: const Text('Gallery'),
                 ),
               ),
             ]),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _pages.isEmpty
+                    ? 'No photos yet'
+                    : 'Pages in order: ${_pages.length} '
+                        '${_pages.length == 1 ? 'page' : 'pages'}',
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ),
           Expanded(
             child: _pages.isEmpty
                 ? Padding(
-                    padding: const EdgeInsets.all(32),
+                    padding: const EdgeInsets.fromLTRB(32, 12, 32, 32),
                     child: Center(
                       child: Text(
-                        'Photograph pages in order, one page per photo, '
-                        'flat and in good light. You can drag pages to '
-                        'reorder them.',
+                        _canUseCamera
+                            ? 'Photograph pages in order, one page per photo, '
+                                'flat and in good light. You can drag pages '
+                                'to reorder them.'
+                            : 'Choose photos of pages in order, one page per '
+                                'photo. You can drag pages to reorder them.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium
                             ?.copyWith(color: scheme.onSurfaceVariant),
@@ -175,28 +220,38 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
                     ),
                   )
                 : ReorderableListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                     itemCount: _pages.length,
                     buildDefaultDragHandles: !busy,
                     onReorderItem: (from, to) => setState(
                         () => _pages.insert(to, _pages.removeAt(from))),
-                    itemBuilder: (context, i) => ListTile(
+                    itemBuilder: (context, i) => Card(
                       key: ObjectKey(_pages[i]),
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: Image.file(File(_pages[i].path),
-                            width: 44,
-                            height: 60,
-                            fit: BoxFit.cover,
-                            cacheWidth: 120),
-                      ),
-                      title: Text('Page ${i + 1}'),
-                      trailing: IconButton(
-                        tooltip: 'Remove',
-                        icon: const Icon(Icons.close),
-                        onPressed: busy
-                            ? null
-                            : () => setState(() => _pages.removeAt(i)),
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        contentPadding:
+                            const EdgeInsets.only(left: 8, right: 4),
+                        minVerticalPadding: 8,
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.file(File(_pages[i].path),
+                              width: 52,
+                              height: 68,
+                              fit: BoxFit.cover,
+                              cacheWidth: 140),
+                        ),
+                        title: Text('Page ${i + 1}'),
+                        subtitle: Text(_pages[i].name,
+                            overflow: TextOverflow.ellipsis),
+                        trailing: IconButton(
+                          tooltip: 'Remove page ${i + 1}',
+                          icon: const Icon(Icons.delete_outlined),
+                          onPressed: busy
+                              ? null
+                              : () => setState(() => _pages.removeAt(i)),
+                        ),
                       ),
                     ),
                   ),
@@ -206,39 +261,45 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: busy
-                  ? Row(children: [
-                      const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 3)),
-                      const SizedBox(width: 16),
-                      Expanded(child: Text(_progress!)),
-                      TextButton(
-                          onPressed: () => setState(() => _cancelled = true),
-                          child: const Text('Cancel')),
-                    ])
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _EngineChoice(
-                          engine: _engine,
-                          hasKey: _hasKey,
-                          onChanged: (e) => setState(() => _engine = e),
-                        ),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: _pages.isEmpty ||
-                                  (_engine == _Engine.ai && !_hasKey)
-                              ? null
-                              : _read,
-                          icon: const Icon(Icons.document_scanner_outlined),
-                          label: Text(_pages.isEmpty
-                              ? 'Read text'
-                              : 'Read text from ${_pages.length} '
-                                  '${_pages.length == 1 ? 'page' : 'pages'}'),
-                        ),
-                      ],
+                  ? _ReadingPanel(
+                      progress: _progress!,
+                      index: _readIndex,
+                      total: _readTotal,
+                      onCancel: () => setState(() => _cancelled = true),
+                    )
+                  : ListenableBuilder(
+                      listenable: settings,
+                      builder: (context, _) {
+                        final hasKey = settings.hasApiKey;
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _EngineCards(
+                              engine: _engine,
+                              hasKey: hasKey,
+                              pageCount: _pages.length,
+                              onChanged: (e) =>
+                                  setState(() => _engine = e),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 52)),
+                              onPressed: _pages.isEmpty ||
+                                      (_engine == _Engine.ai && !hasKey)
+                                  ? null
+                                  : _read,
+                              icon: const Icon(
+                                  Icons.document_scanner_outlined),
+                              label: Text(_pages.isEmpty
+                                  ? 'Read text'
+                                  : 'Read text from ${_pages.length} '
+                                      '${_pages.length == 1 ? 'page' : 'pages'}'),
+                            ),
+                          ],
+                        );
+                      },
                     ),
             ),
           ),
@@ -248,46 +309,304 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
   }
 }
 
-class _EngineChoice extends StatelessWidget {
-  final _Engine engine;
-  final bool hasKey;
-  final ValueChanged<_Engine> onChanged;
+/// Numbered stepper header for the Capture > Order > Read > Review > Save
+/// flow. Display only; [current] is the 0-based stage.
+class _FlowSteps extends StatelessWidget {
+  final int current;
 
-  const _EngineChoice(
-      {required this.engine, required this.hasKey, required this.onChanged});
+  const _FlowSteps({required this.current});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final note = switch (engine) {
-      _Engine.device => 'Free and offline. English (Latin script) only.',
-      _Engine.ai when hasKey =>
-        'Any language, including తెలుగు. Uses your Anthropic API key.',
-      _Engine.ai => 'Needs an Anthropic API key: add one in Settings.',
-    };
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < _stages.length; i++) ...[
+            if (i > 0)
+              Expanded(
+                child: Container(
+                  height: 2,
+                  margin:
+                      const EdgeInsets.only(top: 13, left: 4, right: 4),
+                  color:
+                      i <= current ? scheme.primary : scheme.outlineVariant,
+                ),
+              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _StepCircle(index: i, current: current),
+                const SizedBox(height: 2),
+                Text(
+                  _stages[i],
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight:
+                        i == current ? FontWeight.w700 : FontWeight.w400,
+                    color: i == current
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StepCircle extends StatelessWidget {
+  final int index;
+  final int current;
+
+  const _StepCircle({required this.index, required this.current});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final done = index < current;
+    final active = index == current;
+    return Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: done || active ? scheme.primary : Colors.transparent,
+        border: Border.all(
+          color: done || active ? scheme.primary : scheme.outlineVariant,
+          width: active ? 2 : 1.5,
+        ),
+      ),
+      child: done
+          ? Icon(Icons.check, size: 16, color: scheme.onPrimary)
+          : Text(
+              '${index + 1}',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: active ? scheme.onPrimary : scheme.onSurfaceVariant,
+              ),
+            ),
+    );
+  }
+}
+
+/// The two OCR engine options as selectable cards, with a live cost
+/// estimate for Claude and a set-up-key link when no key is stored.
+/// The on-phone option is hidden where it cannot run (Windows).
+class _EngineCards extends StatelessWidget {
+  final _Engine engine;
+  final bool hasKey;
+  final int pageCount;
+  final ValueChanged<_Engine> onChanged;
+
+  const _EngineCards({
+    required this.engine,
+    required this.hasKey,
+    required this.pageCount,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (OnDevicePageReader.available)
-          SegmentedButton<_Engine>(
-            segments: const [
-              ButtonSegment(
-                  value: _Engine.device,
-                  icon: Icon(Icons.phone_android),
-                  label: Text('On this phone')),
-              ButtonSegment(
-                  value: _Engine.ai,
-                  icon: Icon(Icons.auto_awesome),
-                  label: Text('Claude AI')),
-            ],
-            selected: {engine},
-            onSelectionChanged: (s) => onChanged(s.first),
+        if (OnDevicePageReader.available) ...[
+          _EngineCard(
+            selected: engine == _Engine.device,
+            enabled: true,
+            icon: Icons.phone_android,
+            title: 'On this phone',
+            subtitle: 'Free, offline, Latin script only.',
+            onTap: () => onChanged(_Engine.device),
           ),
-        const SizedBox(height: 6),
-        Text(note,
+          const SizedBox(height: 8),
+        ],
+        _EngineCard(
+          selected: engine == _Engine.ai,
+          enabled: hasKey,
+          icon: Icons.auto_awesome,
+          title: 'Claude',
+          subtitle: 'Any language incl. Telugu, uses your key, '
+              '~2-3 US cents per page.',
+          onTap: hasKey ? () => onChanged(_Engine.ai) : null,
+        ),
+        if (engine == _Engine.ai && hasKey && pageCount > 0) ...[
+          const SizedBox(height: 6),
+          Text(
+            _costEstimate(pageCount),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
+        if (engine == _Engine.ai && !hasKey)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const SettingsScreen())),
+              icon: const Icon(Icons.key_outlined),
+              label: const Text('Set up key'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+String _costEstimate(int pageCount) {
+  final low = pageCount * _costLowPerPage;
+  final high = pageCount * _costHighPerPage;
+  final count = '$pageCount ${pageCount == 1 ? 'page' : 'pages'}';
+  return '$count, about \$${low.toStringAsFixed(2)}'
+      '–\$${high.toStringAsFixed(2)}';
+}
+
+class _EngineCard extends StatelessWidget {
+  final bool selected;
+  final bool enabled;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  const _EngineCard({
+    required this.selected,
+    required this.enabled,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? scheme.primary : scheme.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Row(
+                children: [
+                  Icon(icon,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: theme.textTheme.titleSmall),
+                        Text(subtitle,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                  if (selected)
+                    Icon(Icons.check_circle, color: scheme.primary),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reading progress: the existing status line and cancel path, plus a
+/// progress bar and one status chip per page.
+class _ReadingPanel extends StatelessWidget {
+  final String progress;
+  final int index;
+  final int total;
+  final VoidCallback onCancel;
+
+  const _ReadingPanel({
+    required this.progress,
+    required this.index,
+    required this.total,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 3)),
+          const SizedBox(width: 16),
+          Expanded(child: Text(progress)),
+          TextButton(onPressed: onCancel, child: const Text('Cancel')),
+        ]),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(
+            value: total == 0 ? null : index / total),
+        if (total > 0) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var i = 0; i < total; i++)
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: i < index
+                      ? Icon(Icons.check,
+                          size: 16, color: scheme.primary)
+                      : i == index
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2.5))
+                          : Icon(Icons.hourglass_empty,
+                              size: 16,
+                              color: scheme.onSurfaceVariant),
+                  label: Text('${i + 1}',
+                      style: theme.textTheme.labelMedium),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -380,55 +699,66 @@ class _ReviewScreenState extends State<_ReviewScreen> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (photoBooks.isNotEmpty) ...[
-              DropdownButtonFormField<Book?>(
-                initialValue: _addTo,
-                decoration: const InputDecoration(
-                    labelText: 'Save to', border: OutlineInputBorder()),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('A new book')),
-                  for (final b in photoBooks)
-                    DropdownMenuItem(
-                        value: b,
-                        child: Text('Add to “${b.title}”',
-                            overflow: TextOverflow.ellipsis)),
+      body: Column(
+        children: [
+          _FlowSteps(current: _saving ? 4 : 3),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (photoBooks.isNotEmpty) ...[
+                    DropdownButtonFormField<Book?>(
+                      initialValue: _addTo,
+                      decoration: const InputDecoration(
+                          labelText: 'Save to',
+                          border: OutlineInputBorder()),
+                      items: [
+                        const DropdownMenuItem(
+                            value: null, child: Text('A new book')),
+                        for (final b in photoBooks)
+                          DropdownMenuItem(
+                              value: b,
+                              child: Text('Add to “${b.title}”',
+                                  overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: (b) => setState(() => _addTo = b),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_addTo == null) ...[
+                    TextField(
+                      controller: _title,
+                      decoration: const InputDecoration(
+                          labelText: 'Book title',
+                          border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Text(
+                    'Fix any misread words. A blank line starts a new paragraph; '
+                    'lines like “Chapter 2” start a new chapter.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _text,
+                      maxLines: null,
+                      expands: true,
+                      textAlignVertical: TextAlignVertical.top,
+                      style: theme.textTheme.bodyLarge,
+                      decoration:
+                          const InputDecoration(border: OutlineInputBorder()),
+                    ),
+                  ),
                 ],
-                onChanged: (b) => setState(() => _addTo = b),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (_addTo == null) ...[
-              TextField(
-                controller: _title,
-                decoration: const InputDecoration(
-                    labelText: 'Book title', border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: 12),
-            ],
-            Text(
-              'Fix any misread words. A blank line starts a new paragraph; '
-              'lines like “Chapter 2” start a new chapter.',
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: TextField(
-                controller: _text,
-                maxLines: null,
-                expands: true,
-                textAlignVertical: TextAlignVertical.top,
-                style: theme.textTheme.bodyLarge,
-                decoration: const InputDecoration(border: OutlineInputBorder()),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

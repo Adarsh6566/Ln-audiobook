@@ -33,11 +33,15 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
   /// The page HTML, kept so "Re-check with AI" needn't download it again.
   FetchedPage? _page;
 
+  /// Whether the share-prefill banner is still showing.
+  bool _showSharedBanner = false;
+
   @override
   void initState() {
     super.initState();
     if (widget.initialUrl != null) {
       _url.text = '${widget.initialUrl}';
+      _showSharedBanner = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _find());
     } else {
       _pasteIfLink();
@@ -59,8 +63,8 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
   }
 
   Uri? get _parsedUrl {
-    final link = firstLink(_url.text) ??
-        firstLink('https://${_url.text.trim()}');
+    final link =
+        firstLink(_url.text) ?? firstLink('https://${_url.text.trim()}');
     return link;
   }
 
@@ -82,7 +86,8 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
     });
     final s = AppServices.instance;
     try {
-      final page = forceAi && _page != null ? _page! : await s.fetcher.fetch(url);
+      final page =
+          forceAi && _page != null ? _page! : await s.fetcher.fetch(url);
       await _extract(page, forceAi: forceAi);
     } on SiteBlockedError catch (e) {
       setState(() {
@@ -139,8 +144,8 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
     final s = AppServices.instance;
     if (_parts.length > 1) {
       // A page that held several chapters: pick one from the chapter list.
-      final book = await s.library.addFromParts(_parts,
-          continuous: s.settings.continuousByDefault);
+      final book = await s.library
+          .addFromParts(_parts, continuous: s.settings.continuousByDefault);
       if (!mounted) return;
       await Navigator.pushReplacement(context,
           MaterialPageRoute(builder: (_) => BookIndexScreen(book: book)));
@@ -158,57 +163,55 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
   Widget build(BuildContext context) {
     final s = AppServices.instance;
     final chapter = _chapter;
+    final busy = _busy != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Add web link')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_showSharedBanner) ...[
+            _SharedBanner(onClose: () => setState(() => _showSharedBanner = false)),
+            const SizedBox(height: 12),
+          ],
           TextField(
             controller: _url,
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.go,
             onSubmitted: (_) => _find(),
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: 'Chapter link',
               hintText: 'https://…',
               border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                tooltip: 'Paste',
-                icon: const Icon(Icons.content_paste),
-                onPressed: () async {
-                  final clip = await Clipboard.getData(Clipboard.kTextPlain);
-                  final link = firstLink(clip?.text);
-                  if (link != null) setState(() => _url.text = '$link');
-                },
-              ),
+              suffixIcon: _url.text.isEmpty
+                  ? IconButton(
+                      tooltip: 'Paste',
+                      icon: const Icon(Icons.content_paste),
+                      onPressed: () async {
+                        final clip =
+                            await Clipboard.getData(Clipboard.kTextPlain);
+                        final link = firstLink(clip?.text);
+                        if (link != null) {
+                          setState(() => _url.text = '$link');
+                        }
+                      },
+                    )
+                  : IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(() => _url.clear()),
+                    ),
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _busy == null ? () => _find() : null,
-                  icon: const Icon(Icons.auto_stories),
-                  label: const Text('Find the story'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _busy == null ? _openBrowser : null,
-                icon: const Icon(Icons.public),
-                label: const Text('Browser'),
-              ),
-            ],
-          ),
-          if (!s.settings.hasApiKey) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Tip: add your Anthropic API key in Settings so AI can skip '
-              'author notes and other clutter on new sites.',
-              style: Theme.of(context).textTheme.bodySmall,
+          SizedBox(
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: busy ? null : () => _find(),
+              icon: const Icon(Icons.auto_stories),
+              label: const Text('Find the story'),
             ),
-          ],
+          ),
           const SizedBox(height: 16),
           if (_busy != null)
             Row(children: [
@@ -217,21 +220,35 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: 12),
-              Text(_busy!),
+              Expanded(child: Text(_busy!)),
             ]),
-          if (_error != null) ...[
+          if (_error != null && !_blocked) ...[
+            const SizedBox(height: 8),
             Text(_error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            if (_blocked) ...[
-              const SizedBox(height: 8),
-              FilledButton.tonalIcon(
-                onPressed: _openBrowser,
-                icon: const Icon(Icons.public),
-                label: const Text('Open in the built-in browser'),
-              ),
-            ],
           ],
-          if (chapter != null && _busy == null) _preview(context, chapter),
+          if (_blocked) ...[
+            const SizedBox(height: 8),
+            _BlockedBanner(
+              detail: _error,
+              onOpenBrowser: _openBrowser,
+            ),
+          ],
+          if (chapter != null && _busy == null) ...[
+            const SizedBox(height: 8),
+            if (_parts.length > 1)
+              _MultiChapterNotice(count: _parts.length),
+            if (_parts.length > 1) const SizedBox(height: 8),
+            _preview(context, chapter),
+          ],
+          if (!s.settings.hasApiKey) ...[
+            const SizedBox(height: 16),
+            Text(
+              'Tip: add your Anthropic API key in Settings so AI can skip '
+              'author notes and other clutter on new sites.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ],
       ),
     );
@@ -241,14 +258,16 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
     final theme = Theme.of(context);
     final s = AppServices.instance;
     final many = _parts.length > 1;
-    final words = many ? _parts.fold(0, (n, c) => n + c.wordCount) : ch.wordCount;
-    final minutes = (words / 160).ceil();
+    final words =
+        many ? _parts.fold(0, (n, c) => n + c.wordCount) : ch.wordCount;
     final nextFound = (many ? _parts.last.next : ch.next) != null;
-    String short(String t) => t.length <= 140 ? t : '${t.substring(0, 140)}…';
+    final joined = ch.paragraphs.join('\n\n');
+    final excerpt =
+        joined.length <= 300 ? joined : '${joined.substring(0, 300)}…';
     final (methodLabel, methodIcon) = switch (ch.method) {
-      ExtractMethod.ai => ('Found by AI (Claude Haiku)', Icons.auto_awesome),
-      ExtractMethod.siteRecipe => ('Saved pattern for this site', Icons.bookmark_added),
-      ExtractMethod.heuristic => ('Basic detection', Icons.rule),
+      ExtractMethod.ai => ('AI-assisted', Icons.auto_awesome),
+      ExtractMethod.siteRecipe => ('Saved recipe', Icons.bookmark_added),
+      ExtractMethod.heuristic => ('Offline guess', Icons.rule),
     };
     return Card(
       child: Padding(
@@ -260,51 +279,68 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, children: [
               Chip(avatar: Icon(methodIcon, size: 18), label: Text(methodLabel)),
-              if (many)
-                Chip(
-                    avatar: const Icon(Icons.list, size: 18),
-                    label: Text('${_parts.length} chapters found')),
-              Chip(label: Text('$words words · ~$minutes min')),
+              Chip(label: Text('$words words')),
               Chip(
                 avatar: Icon(nextFound ? Icons.check : Icons.close, size: 18),
-                label: Text(nextFound ? 'Next chapter found' : 'No next link'),
+                label: Text(nextFound
+                    ? 'Next chapter link: found'
+                    : 'Next chapter link: not found'),
               ),
             ]),
-            if (many) ...[
-              const SizedBox(height: 12),
-              Text('Chapters', style: theme.textTheme.labelMedium),
-              for (final (i, c) in _parts.take(8).indexed)
-                Text('${i + 1}. ${short(c.title)}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
-              if (_parts.length > 8) Text('… and ${_parts.length - 8} more'),
-            ],
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                border: Border(
+                  left: BorderSide(
+                      color: theme.colorScheme.primary, width: 4),
+                ),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(excerpt, style: theme.textTheme.bodyMedium),
+            ),
             if (ch.note != null) ...[
               const SizedBox(height: 8),
               Text(ch.note!, style: TextStyle(color: theme.colorScheme.error)),
             ],
-            const SizedBox(height: 12),
-            Text('Starts', style: theme.textTheme.labelMedium),
-            Text(short(ch.paragraphs.first)),
-            const SizedBox(height: 8),
-            Text('Ends', style: theme.textTheme.labelMedium),
-            Text(short(ch.paragraphs.last)),
             const SizedBox(height: 16),
+            SizedBox(
+              height: 48,
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: AppServices.instance.voice.installed ? _listen : null,
+                icon: const Icon(Icons.headphones),
+                label: Text(many ? 'Listen (pick a chapter)' : 'Listen'),
+              ),
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
+                if (s.settings.hasApiKey &&
+                    ch.method != ExtractMethod.ai) ...[
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: () => _find(forceAi: true),
+                        child: const Text('Try another way'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
-                  child: FilledButton.icon(
-                    onPressed: AppServices.instance.voice.installed ? _listen : null,
-                    icon: const Icon(Icons.headphones),
-                    label: const Text('Listen'),
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy != null ? null : _openBrowser,
+                      icon: const Icon(Icons.public),
+                      label: const Text('Open in browser'),
+                    ),
                   ),
                 ),
-                if (s.settings.hasApiKey && ch.method != ExtractMethod.ai) ...[
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    onPressed: () => _find(forceAi: true),
-                    child: const Text('Re-check with AI'),
-                  ),
-                ],
               ],
             ),
             if (!AppServices.instance.voice.installed)
@@ -313,6 +349,130 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
                 child: Text('Download the voice on the home screen first.',
                     style: theme.textTheme.bodySmall),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when the screen was opened from a share intent (Chrome → Share).
+class _SharedBanner extends StatelessWidget {
+  final VoidCallback onClose;
+
+  const _SharedBanner({required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            Icon(Icons.share, color: scheme.onPrimaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Opened from Chrome — check the story below.',
+                style: TextStyle(color: scheme.onPrimaryContainer),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Dismiss',
+              icon: const Icon(Icons.close),
+              onPressed: onClose,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when the site blocks direct downloads (bot check / Cloudflare).
+class _BlockedBanner extends StatelessWidget {
+  final String? detail;
+  final VoidCallback onOpenBrowser;
+
+  const _BlockedBanner({this.detail, required this.onOpenBrowser});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      color: theme.colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.shield_outlined,
+                    color: theme.colorScheme.onErrorContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    "This site is checking you're human.",
+                    style: theme.textTheme.titleSmall?.copyWith(
+                        color: theme.colorScheme.onErrorContainer),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Pass the check in the built-in browser, then come back here.',
+              style: TextStyle(color: theme.colorScheme.onErrorContainer),
+            ),
+            if (detail != null) ...[
+              const SizedBox(height: 4),
+              Text(detail!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onErrorContainer)),
+            ],
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: onOpenBrowser,
+                icon: const Icon(Icons.public),
+                label: const Text('Open in browser'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when the page held a whole book rather than one chapter.
+class _MultiChapterNotice extends StatelessWidget {
+  final int count;
+
+  const _MultiChapterNotice({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(Icons.list, color: scheme.onSecondaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'This page contains $count chapters. '
+                'Tapping Listen opens the book so you can pick one.',
+                style: TextStyle(color: scheme.onSecondaryContainer),
+              ),
+            ),
           ],
         ),
       ),
