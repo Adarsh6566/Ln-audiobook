@@ -68,7 +68,7 @@ spot-check Windows desktop where noted.
       sheet labels, Voice Lab entry, Telugu check moved to lab,
       YOUR LIBRARY count)
 
-## Redesign round 2 (v2 brief) — in progress
+## Redesign round 2 (v2 brief) — P1/P3/P6/P2/P7 banked; P4/P5 running
 - [x] P7: covers_brief.md + README (assignment, recolour, perf;
       old cover-brief.md removed)
 - [x] Rationale: nav decision + proofreading journey + 17-defect map
@@ -76,11 +76,14 @@ spot-check Windows desktop where noted.
       headline 26, label spacing, chips 8dp, ShelfInsets);
       flutter_svg BLOCKED (needs xml<=7.0.1; EPUB dep untouched —
       owner call: downgrade xml or drop SVG icons)
-- [ ] P1: Book model (favourite, deletedAt/trash, coverSeed/Family)
-- [ ] P3: Covers rework (families, monogram, contrast test)
+- [x] P1: Book model LANDED (favourite, deletedAt/trash + purge,
+      coverSeed/Family kind-first; compat tests)
+- [x] P3: Covers rework LANDED (20 palettes/6 families, doc motifs,
+      monogram path, contrast test min 5.36)
 - [ ] P4: Shelf rework (status chips, Filter&sort, search, 96dp
       rows, hero/carousel, FAB rules, trash+undo, select mode)
 - [ ] P5: Reader fixes (status line, fade, collapsible sheet,
       chevrons+hint, scrubber units, tonal chips, highlight)
 - [x] P6: Settings regroup (8 groups, Voices + Trash screens) LANDED
-      (Trash list wires up when P1 model lands — empty state + TODO now)
+      (Trash list wires up now that P1 model landed — P6 TODO done
+      by owner test, or follow-up to bind trashed/restore/purge)

@@ -5,7 +5,13 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
-### 2026-11-20 — Round-2 settings regroup landed
+### 2026-11-20 — Round-2 model + covers banked
+- Book: favourite, deletedAt/trash (trash excluded from shelf,
+  30-day purge, restore), coverFamily/coverSeed (kind-first,
+  hash-stable). Compat-tested incl. trash ordering/purge.
+- Covers: 20 palettes in 6 families, document motifs, monogram
+  path for small sizes, contrast floor test (min 5.36 measured).
+- `dart analyze`: 0 errors, 0 warnings.
 - 8 groups (Voice & playback, Reading, Appearance, Background
   playback, Smart features, Storage & data, Advanced, Help & about),
   Voices + Trash screens, speed default, AI key status, licences row.

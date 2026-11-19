@@ -64,6 +64,23 @@ class Book {
   /// page). Null means the generated cover. Old shelves have no key.
   String? cover;
 
+  /// Generated-cover family (paper, bookbinder, regional, lens, inkmist),
+  /// picked from the book kind when the book is added. Old shelves have no
+  /// key and read as null until the book is touched by an add path.
+  String? coverFamily;
+
+  /// Stable pick within the family, from the book id. Old shelves have no
+  /// key. A shelf-aware least-used de-dup is a documented follow-up:
+  /// creation has no shelf context, and this hash is stable and kind-varied.
+  int? coverSeed;
+
+  /// Pinned by the user. Old shelves have no key and read as false.
+  bool favourite;
+
+  /// In the trash since this time; null means on the shelf. Old shelves
+  /// have no key and read as null.
+  DateTime? deletedAt;
+
   Book({
     required this.id,
     this.kind = BookKind.web,
@@ -76,6 +93,10 @@ class Book {
     this.telugu = false,
     DateTime? updatedAt,
     this.cover,
+    this.coverFamily,
+    this.coverSeed,
+    this.favourite = false,
+    this.deletedAt,
   })  : marks = marks ?? {},
         updatedAt = updatedAt ?? DateTime.now();
 
@@ -115,6 +136,9 @@ class Book {
 
   Map<String, Object> toJson() {
     final coverName = cover;
+    final family = coverFamily;
+    final seed = coverSeed;
+    final trashedAt = deletedAt;
     return {
       'id': id,
       'kind': kind.name,
@@ -130,6 +154,10 @@ class Book {
       'telugu': telugu,
       'updatedAt': updatedAt.toIso8601String(),
       if (coverName != null) 'cover': coverName,
+      if (family != null) 'coverFamily': family,
+      if (seed != null) 'coverSeed': seed,
+      'favourite': favourite,
+      if (trashedAt != null) 'deletedAt': trashedAt.toIso8601String(),
     };
   }
 
@@ -152,15 +180,30 @@ class Book {
         continuous: json['continuous'] as bool? ?? true,
         telugu: json['telugu'] as bool? ?? false,
         cover: json['cover'] as String?,
+        coverFamily: json['coverFamily'] as String?,
+        coverSeed: json['coverSeed'] as int?,
+        favourite: json['favourite'] as bool? ?? false,
+        deletedAt: DateTime.tryParse(json['deletedAt'] as String? ?? ''),
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );
 }
 
 class Library extends ChangeNotifier {
   final Directory root;
-  final List<Book> books;
 
-  Library._(this.root, this.books);
+  /// Every book, including the trash. [books] is the visible shelf.
+  final List<Book> _books;
+
+  /// The shelf: books not in the trash, most recently used first. A fresh
+  /// list each time, so callers iterating it can't disturb trash state.
+  List<Book> get books =>
+      _books.where((b) => b.deletedAt == null).toList();
+
+  /// Trashed books, most recently trashed first.
+  List<Book> get trashed => _books.where((b) => b.deletedAt != null).toList()
+    ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
+
+  Library._(this.root, this._books);
 
   File get _file => File(p.join(root.path, 'library.json'));
 
@@ -170,7 +213,7 @@ class Library extends ChangeNotifier {
     if (await lib._file.exists()) {
       try {
         final list = jsonDecode(await lib._file.readAsString()) as List;
-        lib.books.addAll(list.map((b) => Book.fromJson(b as Map)));
+        lib._books.addAll(list.map((b) => Book.fromJson(b as Map)));
       } on FormatException {
         // Keep the broken file for inspection instead of overwriting it.
         await lib._file.rename('${lib._file.path}.broken');
@@ -199,20 +242,43 @@ class Library extends ChangeNotifier {
   }
 
   Book? byId(String id) {
-    for (final b in books) {
+    for (final b in _books) {
       if (b.id == id) return b;
     }
     return null;
+  }
+
+  /// Generated-cover identity: the family comes from the kind first (PDFs
+  /// look like paper, EPUBs like cloth binding), then the Telugu set for
+  /// regional-language books, then lens for photos and ink-mist for web
+  /// novels; the seed is stable from the id. Only fills gaps, never
+  /// overwrites, so old books keep whatever they already saved.
+  static void _assignCover(Book book) {
+    if (book.coverFamily == null) {
+      if (book.kind == BookKind.pdf) {
+        book.coverFamily = 'paper';
+      } else if (book.kind == BookKind.epub) {
+        book.coverFamily = 'bookbinder';
+      } else if (book.telugu) {
+        book.coverFamily = 'regional';
+      } else if (book.kind == BookKind.photos) {
+        book.coverFamily = 'lens';
+      } else {
+        book.coverFamily = 'inkmist';
+      }
+    }
+    book.coverSeed ??= book.id.hashCode & 0x7fffffff;
   }
 
   /// Starts a book from its first fetched chapter, or returns the existing
   /// book if this chapter's URL is already on the shelf (jumping to it).
   Future<Book> addFromChapter(ExtractedChapter chapter,
       {bool continuous = true}) async {
-    for (final book in books) {
+    for (final book in _books) {
       final i = book.chapters.indexWhere((c) => c.url == chapter.url);
       if (i >= 0) {
         book.moveTo(i);
+        _assignCover(book);
         await saveChapter(book, i, chapter);
         await touch(book);
         return book;
@@ -224,7 +290,8 @@ class Library extends ChangeNotifier {
       chapters: [ChapterRef(chapter.url, chapter.title)],
       continuous: continuous,
     );
-    books.add(book);
+    _assignCover(book);
+    _books.add(book);
     await saveChapter(book, 0, chapter);
     await touch(book);
     return book;
@@ -238,8 +305,9 @@ class Library extends ChangeNotifier {
     if (parts.length == 1) {
       return addFromChapter(parts.first, continuous: continuous);
     }
-    for (final book in books) {
+    for (final book in _books) {
       if (book.chapters.any((c) => c.url == parts.first.url)) {
+        _assignCover(book);
         await touch(book);
         return book;
       }
@@ -250,7 +318,8 @@ class Library extends ChangeNotifier {
       chapters: [for (final part in parts) ChapterRef(part.url, part.title)],
       continuous: continuous,
     );
-    books.add(book);
+    _assignCover(book);
+    _books.add(book);
     for (final (i, part) in parts.indexed) {
       await saveChapter(book, i, part);
     }
@@ -282,6 +351,7 @@ class Library extends ChangeNotifier {
       chapterIndex: firstStory < 0 ? 0 : firstStory,
       telugu: _isTeluguBook(imported),
     );
+    _assignCover(book);
     for (final (i, c) in imported.chapters.indexed) {
       await saveChapter(
           book,
@@ -296,7 +366,7 @@ class Library extends ChangeNotifier {
             tabTitle: imported.title,
           ));
     }
-    books.add(book);
+    _books.add(book);
     await touch(book);
     return book;
   }
@@ -326,13 +396,41 @@ class Library extends ChangeNotifier {
   }
 
   Future<void> remove(Book book) async {
-    books.remove(book);
+    _books.remove(book);
     final dir = Directory(p.join(root.path, 'books', book.id));
     if (await dir.exists()) await dir.delete(recursive: true);
     final cover = coverFile(book);
     if (cover != null) await cover.delete();
     await deleteAudio(book);
     await save();
+  }
+
+  /// Hides [book] from the shelf without deleting its chapters, audio or
+  /// cover, so it can come back with [restore] or go for good in
+  /// [purgeExpiredTrash].
+  Future<void> moveToTrash(Book book) async {
+    book.deletedAt = DateTime.now();
+    await save();
+  }
+
+  /// Returns a trashed book to the shelf as most recently used.
+  Future<void> restore(Book book) async {
+    book.deletedAt = null;
+    await touch(book);
+  }
+
+  /// Deletes books trashed more than 30 days ago, with their chapters,
+  /// audio and covers.
+  Future<void> purgeExpiredTrash() async {
+    final now = DateTime.now();
+    final expired = _books
+        .where((b) =>
+            b.deletedAt != null &&
+            now.difference(b.deletedAt!) > const Duration(days: 30))
+        .toList();
+    for (final book in expired) {
+      await remove(book);
+    }
   }
 
   /// Custom covers (EPUB art, PDF first pages) live here, one file per
@@ -378,7 +476,7 @@ class Library extends ChangeNotifier {
 
   Future<void> save() {
     _sort();
-    final json = jsonEncode([for (final b in books) b.toJson()]);
+    final json = jsonEncode([for (final b in _books) b.toJson()]);
     final done = _saving.catchError((Object _) {}).then((_) async {
       final tmp = File('${_file.path}.tmp');
       await tmp.writeAsString(json);
@@ -389,7 +487,7 @@ class Library extends ChangeNotifier {
     return done;
   }
 
-  void _sort() => books.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  void _sort() => _books.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
   // ── Chapter text cache ─────────────────────────────────────────────────
 

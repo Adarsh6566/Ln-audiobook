@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:audiobook/books/imported_book.dart';
 import 'package:audiobook/library/library.dart';
+import 'package:audiobook/web/chapter_extractor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// library.json as 0.4.0 wrote it: one book of each kind it had.
@@ -178,5 +179,149 @@ void main() {
     final again = await Library.open(lib.root);
     expect(again.byId(teluguBook.id)!.telugu, isTrue);
     expect(again.byId(englishBook.id)!.telugu, isFalse);
+  });
+
+  test('books without the new keys predate covers, favourites and trash',
+      () async {
+    final lib = await _openWith(_v040);
+    for (final id in ['web1', 'epub1', 'pdf1', 'old']) {
+      final book = lib.byId(id)!;
+      expect(book.coverFamily, isNull, reason: id);
+      expect(book.coverSeed, isNull, reason: id);
+      expect(book.favourite, isFalse, reason: id);
+      expect(book.deletedAt, isNull, reason: id);
+    }
+    expect(lib.trashed, isEmpty);
+
+    // Absent keys stay absent on save, except favourite which is always
+    // written like continuous.
+    await lib.save();
+    final saved = jsonDecode(
+        File('${lib.root.path}/library.json').readAsStringSync()) as List;
+    final web = saved.firstWhere((b) => b['id'] == 'web1') as Map;
+    expect(web.containsKey('coverFamily'), isFalse);
+    expect(web.containsKey('coverSeed'), isFalse);
+    expect(web.containsKey('deletedAt'), isFalse);
+    expect(web['favourite'], isFalse);
+  });
+
+  test('favourite, trash date and cover identity survive a save and reload',
+      () async {
+    final lib = await _openWith(_v040);
+    final book = lib.byId('web1')!;
+    book.coverFamily = 'inkmist';
+    book.coverSeed = 42;
+    book.favourite = true;
+    book.deletedAt = DateTime.parse('2026-11-10T10:00:00.000');
+    await lib.save();
+
+    final again = await Library.open(lib.root);
+    final back = again.byId('web1')!;
+    expect(back.coverFamily, 'inkmist');
+    expect(back.coverSeed, 42);
+    expect(back.favourite, isTrue);
+    expect(back.deletedAt, DateTime.parse('2026-11-10T10:00:00.000'));
+  });
+
+  test('trashed books hide from the shelf but stay listed until restored',
+      () async {
+    final lib = await _openWith(_v040);
+    await lib.moveToTrash(lib.byId('web1')!);
+    await lib.moveToTrash(lib.byId('epub1')!);
+    expect(lib.books.map((b) => b.id), ['old', 'pdf1']);
+    // Most recently trashed first.
+    expect(lib.trashed.map((b) => b.id), ['epub1', 'web1']);
+
+    // Trash survives a restart, and trashed books stay resolvable.
+    final again = await Library.open(lib.root);
+    expect(again.books.map((b) => b.id), ['old', 'pdf1']);
+    expect(again.trashed.map((b) => b.id), ['epub1', 'web1']);
+    expect(again.byId('web1'), isNotNull);
+
+    await again.restore(again.byId('web1')!);
+    expect(again.books.first.id, 'web1');
+    expect(again.trashed.map((b) => b.id), ['epub1']);
+  });
+
+  test('purgeExpiredTrash deletes only books trashed over 30 days ago',
+      () async {
+    final lib = await _openWith(_v040);
+    lib.byId('web1')!.deletedAt =
+        DateTime.now().subtract(const Duration(days: 31));
+    lib.byId('epub1')!.deletedAt =
+        DateTime.now().subtract(const Duration(days: 29));
+    await lib.save();
+    await lib.purgeExpiredTrash();
+    expect(lib.byId('web1'), isNull);
+    expect(lib.trashed.map((b) => b.id), ['epub1']);
+    expect(lib.books.map((b) => b.id), ['old', 'pdf1']);
+
+    // The survivor reloads still trashed.
+    final again = await Library.open(lib.root);
+    expect(again.byId('epub1')!.deletedAt, isNotNull);
+    expect(again.books.map((b) => b.id), ['old', 'pdf1']);
+  });
+
+  test('new books get a cover family by kind and a stable seed', () async {
+    final lib = await _openWith(_v040);
+    final pdf = await lib.addImported(
+        const ImportedBook('Manual', null, [
+          ImportedChapter('Part 1', paragraphs: ['One.']),
+        ]),
+        BookKind.pdf);
+    expect(pdf.coverFamily, 'paper');
+    final epub = await lib.addImported(
+        const ImportedBook('Novel', null, [
+          ImportedChapter('Part 1', paragraphs: ['One.']),
+        ]),
+        BookKind.epub);
+    expect(epub.coverFamily, 'bookbinder');
+    final photos = await lib.addImported(
+        const ImportedBook('Scans', null, [
+          ImportedChapter('Part 1', paragraphs: ['One.']),
+        ]),
+        BookKind.photos);
+    expect(photos.coverFamily, 'lens');
+    // A Telugu photo book takes the regional set over the lens set.
+    final telugu = await lib.addImported(
+        const ImportedBook('Telugu Novel', null, [
+          ImportedChapter('Part 1', paragraphs: [
+            'అతను ఇంటికి వెళ్ళాడు.',
+            'ఆమె పుస్తకం చదివింది.',
+            'వారు మాట్లాడుకున్నారు.',
+          ]),
+        ]),
+        BookKind.photos);
+    expect(telugu.coverFamily, 'regional');
+    for (final book in [pdf, epub, photos, telugu]) {
+      expect(book.coverSeed, book.id.hashCode & 0x7fffffff);
+    }
+
+    // The assigned identity survives a reload.
+    final again = await Library.open(lib.root);
+    expect(again.byId(pdf.id)!.coverFamily, 'paper');
+    expect(again.byId(pdf.id)!.coverSeed, pdf.coverSeed);
+  });
+
+  test('re-adding a known chapter keeps a custom cover family and seed',
+      () async {
+    ExtractedChapter chapter() => ExtractedChapter(
+          url: Uri.parse('https://example.com/novel/ch1'),
+          title: 'Chapter 1',
+          paragraphs: const ['Hello.'],
+          next: null,
+          previous: null,
+          method: ExtractMethod.heuristic,
+          tabTitle: 'Novel | Site',
+        );
+    final lib = await _openWith(_v040);
+    final book = await lib.addFromChapter(chapter());
+    expect(book.coverFamily, 'inkmist');
+    book.coverFamily = 'custom';
+    book.coverSeed = 7;
+    final same = await lib.addFromChapter(chapter());
+    expect(identical(same, book), isTrue);
+    expect(book.coverFamily, 'custom');
+    expect(book.coverSeed, 7);
   });
 }

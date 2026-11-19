@@ -2,8 +2,15 @@
 ///
 /// Resolution order: a saved [coverFile] (EPUB art, PDF first page) >
 /// generated motif + palette > plain colour block with initials.
-/// The motif and palette come from hashing the title, so a book keeps
-/// its cover forever.
+/// The family, motif and palette come from the saved cover fields (or,
+/// until those land, from hashing the title), so a book keeps its cover
+/// forever.
+///
+/// Palette rules (cover brief): six families, muted saturation, no UI
+/// violet (#A78BFA family) or UI amber (#F5B84B) as a dominant cover
+/// colour. Every palette's [CoverPalette.ink] is 4.5:1+ against the
+/// lower gradient stop (the title/monogram zone); see
+/// test/cover_contrast_test.dart.
 library;
 
 import 'dart:io';
@@ -23,41 +30,209 @@ int coverSeedFor(String title) {
   return h;
 }
 
-/// Gradient + ink, drawn from the cover-brief palettes. Ink is 4.5:1+
-/// against the title zone of its own gradient.
+/// Gradient + accents + ink, drawn from the cover-brief palette families.
+/// [start] is the top stop, [end] the lower stop (behind the title zone);
+/// [ink] is 4.5:1+ against [end] on every palette in [coverPalettes].
 class CoverPalette {
   final Color start;
   final Color end;
   final Color ink;
 
-  const CoverPalette(this.start, this.end, this.ink);
+  /// Secondary art colours (motif fills, orbit lines). Never dominant.
+  final Color accent1;
+  final Color accent2;
+
+  /// Owning family: bookbinder, inkmist, dusk, paper, lens, regional.
+  final String family;
+
+  /// Display name from the brief (e.g. 'Oxblood'). Debug use only.
+  final String name;
+
+  /// True when the background is light and [ink] is dark.
+  final bool light;
+
+  const CoverPalette(
+    this.start,
+    this.end,
+    this.ink, {
+    required this.accent1,
+    required this.accent2,
+    required this.family,
+    this.name = '',
+    this.light = false,
+  });
 }
 
-const _palettes = [
-  CoverPalette(Color(0xFF1E1B4B), Color(0xFF6D28D9), Color(0xFFF5F0E1)),
-  CoverPalette(Color(0xFF3B1D12), Color(0xFFC2410C), Color(0xFFFDEBD0)),
-  CoverPalette(Color(0xFF0F2A1F), Color(0xFF15803D), Color(0xFFEAF7EE)),
-  CoverPalette(Color(0xFF0B1D33), Color(0xFF0369A1), Color(0xFFF5E6C8)),
-  CoverPalette(Color(0xFF3B0F2E), Color(0xFFBE185D), Color(0xFFFFD9C7)),
-  CoverPalette(Color(0xFF111827), Color(0xFF374151), Color(0xFFF5F0E1)),
-  CoverPalette(Color(0xFF7C2D12), Color(0xFFF59E0B), Color(0xFFFFF7E6)),
-  CoverPalette(Color(0xFF0F2D2D), Color(0xFF0F766E), Color(0xFFF2EFE6)),
-  CoverPalette(Color(0xFF2A1038), Color(0xFF7E22CE), Color(0xFFF6EFDD)),
-  CoverPalette(Color(0xFFCBD5E1), Color(0xFFF1F5F9), Color(0xFF1E3A8A)),
-  CoverPalette(Color(0xFF1A2E05), Color(0xFF4D7C0F), Color(0xFFD9F99D)),
-  CoverPalette(Color(0xFF082F49), Color(0xFF0369A1), Color(0xFF67E8F9)),
-  CoverPalette(Color(0xFF451A03), Color(0xFFB45309), Color(0xFFFDE047)),
-  CoverPalette(Color(0xFF431407), Color(0xFFC2410C), Color(0xFFFDBA74)),
-  CoverPalette(Color(0xFF450A0A), Color(0xFFB91C1C), Color(0xFFFECACA)),
-  CoverPalette(Color(0xFF0F172A), Color(0xFF334155), Color(0xFFBAE6FD)),
+/// Every generated-cover palette, grouped into families below. Keep ink
+/// vs [CoverPalette.end] at 4.5:1+ (the contrast test enforces this).
+const coverPalettes = [
+  // bookbinder (EPUB/classics): cloth bindings, gilt accents.
+  CoverPalette(Color(0xFF3A1218), Color(0xFF5E1F2B), Color(0xFFF6EBD4),
+      accent1: Color(0xFFC8A15A),
+      accent2: Color(0xFFE8D8B0),
+      family: 'bookbinder',
+      name: 'Oxblood'),
+  CoverPalette(Color(0xFF10281F), Color(0xFF1F4A38), Color(0xFFF1EAD6),
+      accent1: Color(0xFFC9B27C),
+      accent2: Color(0xFF8FB59B),
+      family: 'bookbinder',
+      name: 'Bottle green'),
+  CoverPalette(Color(0xFF101D33), Color(0xFF1E3A5F), Color(0xFFF3EEE2),
+      accent1: Color(0xFFD4B483),
+      accent2: Color(0xFF7FA3C7),
+      family: 'bookbinder',
+      name: 'Navy cloth'),
+  CoverPalette(Color(0xFF3B2514), Color(0xFF6B4423), Color(0xFFFAF0DC),
+      accent1: Color(0xFFE3C48E),
+      accent2: Color(0xFFB9855A),
+      family: 'bookbinder',
+      name: 'Tobacco'),
+  // inkmist (web novels): misty darks, mineral accents.
+  CoverPalette(Color(0xFF1C2B2A), Color(0xFF3C5A56), Color(0xFFEEF5F1),
+      accent1: Color(0xFFBFD8CF),
+      accent2: Color(0xFF8FB5A9),
+      family: 'inkmist',
+      name: 'Celadon'),
+  CoverPalette(Color(0xFF1A1A1F), Color(0xFF2E2E36), Color(0xFFF4EFE3),
+      accent1: Color(0xFFC8472F),
+      accent2: Color(0xFFE9E2D0),
+      family: 'inkmist',
+      name: 'Cinnabar'),
+  CoverPalette(Color(0xFFE6EEE5), Color(0xFFC9DAC8), Color(0xFF1C3A31),
+      accent1: Color(0xFF2F5D4E),
+      accent2: Color(0xFF6B9A86),
+      family: 'inkmist',
+      name: 'Pale jade',
+      light: true),
+  CoverPalette(Color(0xFF1F2933), Color(0xFF3E4C59), Color(0xFFF0F4F8),
+      accent1: Color(0xFF9FB3C8),
+      accent2: Color(0xFFD9E2EC),
+      family: 'inkmist',
+      name: 'Storm slate'),
+  // dusk: saturated-hour gradients, still muted.
+  CoverPalette(Color(0xFF3D1F2E), Color(0xFFA24A4A), Color(0xFFFFF4E8),
+      accent1: Color(0xFFF7B58C),
+      accent2: Color(0xFFFBE3C9),
+      family: 'dusk',
+      name: 'Peach dusk'),
+  CoverPalette(Color(0xFF07242B), Color(0xFF0E5A66), Color(0xFFE8FBF7),
+      accent1: Color(0xFF6FE3D1),
+      accent2: Color(0xFFFF8F73),
+      family: 'dusk',
+      name: 'Teal circuit'),
+  CoverPalette(Color(0xFF0B1530), Color(0xFF1B2F6B), Color(0xFFF4F1DE),
+      accent1: Color(0xFF8FB8FF),
+      accent2: Color(0xFFF4F1DE),
+      family: 'dusk',
+      name: 'Orbit blue'),
+  CoverPalette(Color(0xFFFBE5D6), Color(0xFFF6C6B4), Color(0xFF3A1F1A),
+      accent1: Color(0xFFD9574A),
+      accent2: Color(0xFF3B6E8F),
+      family: 'dusk',
+      name: 'Sorbet',
+      light: true),
+  // paper (documents/PDF): stationery tones, document motifs only.
+  CoverPalette(Color(0xFFE9DDBF), Color(0xFFD8C79B), Color(0xFF2B2112),
+      accent1: Color(0xFF8A5A2B),
+      accent2: Color(0xFF3F5F7A),
+      family: 'paper',
+      name: 'Manila',
+      light: true),
+  CoverPalette(Color(0xFF14304F), Color(0xFF1E4A78), Color(0xFFF2F7FB),
+      accent1: Color(0xFFBFD9F2),
+      accent2: Color(0xFFF2F7FB),
+      family: 'paper',
+      name: 'Blueprint'),
+  CoverPalette(Color(0xFF202124), Color(0xFF3A3D42), Color(0xFFF5F6F7),
+      accent1: Color(0xFFB7BDC6),
+      accent2: Color(0xFFE8EAED),
+      family: 'paper',
+      name: 'Graphite'),
+  CoverPalette(Color(0xFFF2EEE4), Color(0xFFE3DCCB), Color(0xFF232B36),
+      accent1: Color(0xFF2F3B4A),
+      accent2: Color(0xFFA0553A),
+      family: 'paper',
+      name: 'Typewriter',
+      light: true),
+  // lens (photo books): single deep-slate palette, camera-ring motifs.
+  CoverPalette(Color(0xFF1D2A33), Color(0xFF44606F), Color(0xFFF3F7F8),
+      accent1: Color(0xFFE7C8A0),
+      accent2: Color(0xFF9ECAD6),
+      family: 'lens',
+      name: 'Viewfinder'),
+  // regional (Telugu): festive deep grounds, marigold accents.
+  CoverPalette(Color(0xFF16204A), Color(0xFF2B3A7A), Color(0xFFFBF3DC),
+      accent1: Color(0xFFE0A82E),
+      accent2: Color(0xFFF6E3B0),
+      family: 'regional',
+      name: 'Kakatiya blue'),
+  CoverPalette(Color(0xFF5A1620), Color(0xFF8E2A35), Color(0xFFFFF3DF),
+      accent1: Color(0xFFF3DFB8),
+      accent2: Color(0xFFE8A15A),
+      family: 'regional',
+      name: 'Kumkuma red'),
+  CoverPalette(Color(0xFF14301F), Color(0xFF2C5F3B), Color(0xFFF7F3DC),
+      accent1: Color(0xFFD8E6A8),
+      accent2: Color(0xFFF0E4B8),
+      family: 'regional',
+      name: 'Mango leaf'),
 ];
 
-CoverPalette coverPaletteFor(String title) =>
-    _palettes[coverSeedFor(title) % _palettes.length];
+/// Family names in [coverPalettes] order of first appearance.
+const coverFamilies = [
+  'bookbinder',
+  'inkmist',
+  'dusk',
+  'paper',
+  'lens',
+  'regional'
+];
+
+/// Palettes of one family, in table order. Unknown families fall back to
+/// the web-novel family so callers never crash on a stale saved value.
+List<CoverPalette> coverPalettesForFamily(String family) {
+  final pool = coverPalettes.where((p) => p.family == family).toList();
+  if (pool.isNotEmpty) return pool;
+  return coverPalettes.where((p) => p.family == 'inkmist').toList();
+}
+
+final _telugu = RegExp(r'[\u0C00-\u0C7F]');
+
+/// Resolve the cover family: an explicit saved value wins (when it names
+/// a real family), Telugu-script titles get the regional family, and
+/// everything else is inferred from the book kind exactly as before
+/// (epub -> bookbinder, pdf -> paper, photos -> lens, web -> inkmist).
+/// The `dusk` family only comes from a saved value; it has no kind.
+String coverFamilyFor({String? family, String kind = 'web', String title = ''}) {
+  if (family != null &&
+      family.isNotEmpty &&
+      coverPalettes.any((p) => p.family == family)) {
+    return family;
+  }
+  if (_telugu.hasMatch(title)) return 'regional';
+  return switch (kind) {
+    'epub' => 'bookbinder',
+    'pdf' => 'paper',
+    'photos' => 'lens',
+    _ => 'inkmist',
+  };
+}
+
+/// Deterministic palette: the seed picks an index inside the resolved
+/// family's pool. The single-argument form keeps the old behaviour for
+/// existing callers (kind inferred as 'web').
+CoverPalette coverPaletteFor(String title,
+    {String? family, int? seed, String kind = 'web'}) {
+  final s = seed ?? coverSeedFor(title);
+  final pool = coverPalettesForFamily(
+      coverFamilyFor(family: family, kind: kind, title: title));
+  return pool[s % pool.length];
+}
 
 /// Backwards-compatible gradient pair (terracotta-era callers).
-List<Color> coverColors(String title) {
-  final p = coverPaletteFor(title);
+List<Color> coverColors(String title,
+    {String? family, int? seed, String kind = 'web'}) {
+  final p = coverPaletteFor(title, family: family, seed: seed, kind: kind);
   return [p.start, p.end];
 }
 
@@ -71,31 +246,66 @@ String coverInitial(String title) {
   return '♪';
 }
 
-enum _Motif { arcs, moonPeaks, orbits, rays, rings, frame, bars }
+enum _Motif {
+  arcs,
+  moonPeaks,
+  orbits,
+  rays,
+  rings,
+  frame,
+  bars,
+  // Document motifs: only ever picked for the paper family, so fantasy
+  // art can never land on a document cover.
+  pageFold,
+  ruledLines,
+  ribbon,
+}
 
-/// Kind-hinted deterministic motif: web novels get skies and orbits,
-/// EPUBs frames and suns, PDFs grids, photo books rings.
-_Motif _motifFor(String title, String kind) {
-  const web = [_Motif.orbits, _Motif.moonPeaks, _Motif.arcs];
-  const epub = [_Motif.frame, _Motif.rays, _Motif.arcs];
-  const pdf = [_Motif.bars, _Motif.rings, _Motif.arcs];
-  const photos = [_Motif.rings, _Motif.rays, _Motif.moonPeaks];
-  final pool = switch (kind) {
-    'epub' => epub,
-    'pdf' => pdf,
-    'photos' => photos,
-    _ => web,
+/// Family-hinted deterministic motif. Paper gets document motifs (folded
+/// page corner, ruled lines, bars, ribbon bookmark); photo books get
+/// rings and skies; bound books get frames and suns; the rest get skies
+/// and orbits. The index is seed % pool.length, so a book's motif is
+/// fixed for a given family + seed.
+_Motif _motifFor({required int seed, required String family}) {
+  const paper = [_Motif.pageFold, _Motif.ruledLines, _Motif.bars, _Motif.ribbon];
+  const lens = [_Motif.rings, _Motif.rays, _Motif.moonPeaks];
+  const bookbinder = [_Motif.frame, _Motif.rays, _Motif.arcs];
+  const art = [
+    _Motif.orbits,
+    _Motif.moonPeaks,
+    _Motif.arcs,
+    _Motif.rays,
+    _Motif.rings,
+    _Motif.frame,
+  ];
+  final pool = switch (family) {
+    'paper' => paper,
+    'lens' => lens,
+    'bookbinder' => bookbinder,
+    _ => art,
   };
-  return pool[coverSeedFor(title) % pool.length];
+  return pool[seed % pool.length];
 }
 
 /// A generated book cover: 2:3, motif art on top, title in the safe zone
 /// below, 2 dp spine hint on the left edge. Pass [coverFile] for a saved
 /// real cover (EPUB art); a corrupt file falls back to the generated art.
+///
+/// Pass [coverFamily]/[coverSeed] through from the book's saved cover
+/// fields when they exist (both nullable so this analyzes clean while
+/// those fields land in parallel); otherwise both are inferred from
+/// [kind] and [title] exactly as before.
 class BookCover extends StatelessWidget {
   final String title;
   final String kind;
   final double width;
+
+  /// Saved cover family (Book.coverFamily). Null/unknown falls back to
+  /// kind + title inference.
+  final String? coverFamily;
+
+  /// Saved cover seed (Book.coverSeed). Null falls back to the title hash.
+  final int? coverSeed;
 
   /// Corner radius. Square (0) for dense grids, rounded for hero spots.
   final double radius;
@@ -110,6 +320,12 @@ class BookCover extends StatelessWidget {
   /// Draw the title in the art's safe zone. The grid tile's overlay bar
   /// is separate; both stay on unless titles are switched off in
   /// Settings (the bar hides too, so first-page covers stay clean).
+  ///
+  /// When the title is hidden ([showTitle] false, or titles off in
+  /// Settings), a LARGE monogram ([coverInitial], ink at 90%) is drawn
+  /// instead of tiny text: list rows and the mini-player pass false,
+  /// grid/hero pass true. Generated art is never blank and never carries
+  /// tiny unreadable text.
   final bool showTitle;
 
   const BookCover(
@@ -117,6 +333,8 @@ class BookCover extends StatelessWidget {
       required this.title,
       this.kind = 'web',
       this.width = 56,
+      this.coverFamily,
+      this.coverSeed,
       this.radius = AppRadius.cover,
       this.aspect = 1.5,
       this.coverFile,
@@ -161,7 +379,12 @@ class BookCover extends StatelessWidget {
   Widget _generated(BuildContext context, {required bool showTitle}) {
     final settings = AppServices.instance.settings;
     final titlesOn = showTitle && settings.coverTitles;
-    final palette = coverPaletteFor(title);
+    final seed = coverSeed ?? coverSeedFor(title);
+    final family =
+        coverFamilyFor(family: coverFamily, kind: kind, title: title);
+    final palette =
+        coverPaletteFor(title, family: family, seed: seed, kind: kind);
+    final motif = _motifFor(seed: seed, family: family);
     final height = width * aspect;
     return Container(
       width: width,
@@ -187,10 +410,8 @@ class BookCover extends StatelessWidget {
           // Motif art fills the top 60%.
           Positioned.fill(
             bottom: height * 0.4,
-            child: CustomPaint(
-              painter: _MotifPainter(
-                  _motifFor(title, kind), palette.ink.withValues(alpha: 0.85)),
-            ),
+            child: _vectorArt(motif, seed) ??
+                CustomPaint(painter: _MotifPainter(motif, palette)),
           ),
           // Spine hint: darker strip on the left edge.
           Positioned(
@@ -218,30 +439,68 @@ class BookCover extends StatelessWidget {
               ),
             ),
           ),
+          // Monogram fallback: when the title is hidden the art would be
+          // a blank gradient, so draw the initial LARGE (ink at 90%)
+          // instead of shrinking the title into tiny unreadable text.
+          if (!titlesOn)
+            Positioned.fill(
+              child: Center(
+                child: Text(
+                  coverInitial(title),
+                  textAlign: TextAlign.center,
+                  style: display(
+                      TextStyle(
+                          color: palette.ink.withValues(alpha: 0.9)),
+                      size: width * 0.52, height: 1.0),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// Flat geometric motifs in a single ink colour. When the SVG set from
-/// docs/cover-brief.md lands, this painter is replaced by an SVG loader
-/// with the same API (motif + palette -> art).
+/// Vector-art seam (flutter_svg belongs to another worker: do NOT import
+/// it here and do NOT bundle hand-made SVGs).
+///
+/// When the artist delivers, each motif gets files at
+/// `assets/covers/cover_<motif>_<variant>.svg` where `<motif>` is the
+/// [_Motif] name (e.g. `pageFold`, `moonPeaks`) and `<variant>` is
+/// `seed % 2`. Every SVG uses viewBox `0 0 400 600` and takes exactly
+/// four fills in this order: bg1 (gradient top), bg2 (gradient bottom),
+/// accent1, accent2. Loading lands here: return the SvgPicture for a
+/// known asset, null while the set is incomplete (the painter below is
+/// the fallback). Registration of the files in pubspec.yaml ships with
+/// the art, not with this stub.
+Widget? _vectorArt(_Motif motif, int seed) {
+  // Artist delivery is pending; the painter below draws until then.
+  // ignore: avoid_returning_null, prefer_null_aware_method_calls
+  return null;
+}
+
+/// Flat geometric motifs in the palette's ink + accents. When the SVG set
+/// above lands, this painter stays as the offline fallback (it needs no
+/// assets and never fails).
 class _MotifPainter extends CustomPainter {
   final _Motif motif;
-  final Color ink;
+  final CoverPalette palette;
 
-  _MotifPainter(this.motif, this.ink);
+  _MotifPainter(this.motif, this.palette);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final ink = palette.ink;
     final paint = Paint()
-      ..color = ink
+      ..color = ink.withValues(alpha: 0.85)
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(1.5, size.width * 0.02)
       ..strokeCap = StrokeCap.round;
     final fill = Paint()
-      ..color = ink
+      ..color = ink.withValues(alpha: 0.85)
+      ..style = PaintingStyle.fill;
+    final accent = Paint()
+      ..color = palette.accent1.withValues(alpha: 0.9)
       ..style = PaintingStyle.fill;
     final w = size.width;
     final h = size.height;
@@ -253,7 +512,7 @@ class _MotifPainter extends CustomPainter {
               math.pi, math.pi, false, paint);
         }
       case _Motif.moonPeaks:
-        canvas.drawCircle(Offset(w * 0.68, h * 0.3), w * 0.14, fill);
+        canvas.drawCircle(Offset(w * 0.68, h * 0.3), w * 0.14, accent);
         final peaks = Path()
           ..moveTo(0, h)
           ..lineTo(w * 0.25, h * 0.45)
@@ -263,7 +522,7 @@ class _MotifPainter extends CustomPainter {
           ..close();
         canvas.drawPath(peaks, fill);
       case _Motif.orbits:
-        canvas.drawCircle(Offset(w * 0.5, h * 0.45), w * 0.14, fill);
+        canvas.drawCircle(Offset(w * 0.5, h * 0.45), w * 0.14, accent);
         for (var i = 0; i < 2; i++) {
           canvas.save();
           canvas.translate(w * 0.5, h * 0.45);
@@ -274,7 +533,7 @@ class _MotifPainter extends CustomPainter {
           canvas.restore();
         }
       case _Motif.rays:
-        canvas.drawCircle(Offset(w * 0.5, h * 0.42), w * 0.13, fill);
+        canvas.drawCircle(Offset(w * 0.5, h * 0.42), w * 0.13, accent);
         for (var i = 0; i < 8; i++) {
           final a = i * math.pi / 4;
           canvas.drawLine(
@@ -294,6 +553,7 @@ class _MotifPainter extends CustomPainter {
             RRect.fromRectAndRadius(
                 Rect.fromLTWH(w * 0.14, h * 0.1, w * 0.72, h * 0.75), r),
             paint);
+        canvas.drawCircle(Offset(w * 0.5, h * 0.32), w * 0.09, accent);
       case _Motif.bars:
         for (var i = 0; i < 4; i++) {
           final bh = h * (0.2 + 0.15 * ((i * 37) % 3));
@@ -301,10 +561,47 @@ class _MotifPainter extends CustomPainter {
               Rect.fromLTWH(w * (0.16 + i * 0.18), h * 0.8 - bh, w * 0.1, bh),
               fill);
         }
+      case _Motif.pageFold:
+        // A sheet with its top-right corner folded over: page outline in
+        // ink, the fold triangle in accent1.
+        final page = Path()
+          ..moveTo(w * 0.22, h * 0.12)
+          ..lineTo(w * 0.62, h * 0.12)
+          ..lineTo(w * 0.78, h * 0.28)
+          ..lineTo(w * 0.78, h * 0.88)
+          ..lineTo(w * 0.22, h * 0.88)
+          ..close();
+        canvas.drawPath(page, paint..style = PaintingStyle.stroke);
+        final fold = Path()
+          ..moveTo(w * 0.62, h * 0.12)
+          ..lineTo(w * 0.78, h * 0.28)
+          ..lineTo(w * 0.62, h * 0.28)
+          ..close();
+        canvas.drawPath(fold, accent);
+      case _Motif.ruledLines:
+        // Ruled index-card lines with a red margin rule.
+        for (var i = 0; i < 5; i++) {
+          final y = h * (0.2 + i * 0.15);
+          canvas.drawLine(Offset(w * 0.18, y), Offset(w * 0.82, y), paint);
+        }
+        canvas.drawLine(Offset(w * 0.3, h * 0.1), Offset(w * 0.3, h * 0.9),
+            Paint()..color = palette.accent1.withValues(alpha: 0.9));
+      case _Motif.ribbon:
+        // A ribbon bookmark: hanging band in accent1, notched tail.
+        final ribbon = Path()
+          ..moveTo(w * 0.4, h * 0.05)
+          ..lineTo(w * 0.6, h * 0.05)
+          ..lineTo(w * 0.6, h * 0.85)
+          ..lineTo(w * 0.5, h * 0.72)
+          ..lineTo(w * 0.4, h * 0.85)
+          ..close();
+        canvas.drawPath(ribbon, accent);
+        canvas.drawLine(
+            Offset(w * 0.5, h * 0.05), Offset(w * 0.5, h * 0.6), paint);
     }
   }
 
   @override
   bool shouldRepaint(_MotifPainter old) =>
-      old.motif != motif || old.ink != ink;
+      old.motif != motif || old.palette != palette;
 }
