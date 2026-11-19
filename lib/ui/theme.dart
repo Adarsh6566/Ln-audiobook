@@ -136,6 +136,33 @@ abstract final class AppTouch {
 /// Playback speeds offered everywhere (chips, sheet, keyboard).
 const readerSpeeds = [0.8, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
 
+/// Bottom padding for scrollable content above the app chrome.
+///
+/// Assumes the app shell stacks, bottom-up: the system gesture/nav inset
+/// ([systemBottom], i.e. MediaQuery viewPadding.bottom), an optional
+/// 64 dp mini player (shown while audio is loaded), the 80 dp bottom
+/// navigation bar (always present), an optional 72 dp FAB clearance (only
+/// on screens that show a floating action button), plus 16 dp of breathing
+/// room (== [AppGap.lg]). Update the constants below if the shell's
+/// mini-player, nav-bar, or FAB metrics change.
+abstract final class ShelfInsets {
+  static const double miniPlayerHeight = 64;
+  static const double navBarHeight = 80;
+  static const double fabClearance = 72;
+  static const double breathingRoom = AppGap.lg;
+
+  static double bottom({
+    required bool miniPlayer,
+    required bool fab,
+    required double systemBottom,
+  }) =>
+      systemBottom +
+      (miniPlayer ? miniPlayerHeight : 0) +
+      navBarHeight +
+      (fab ? fabClearance : 0) +
+      breathingRoom;
+}
+
 /// ---------------------------------------------------------------------------
 /// AppColors: extras outside ColorScheme (sentence highlight, muted text).
 /// ---------------------------------------------------------------------------
@@ -244,13 +271,34 @@ class _Accent {
   final int primary;
   final int container;
   final int onContainer;
-  const _Accent(this.primary, this.container, this.onContainer);
+  final int lightPrimary;
+  final int lightContainer;
+  final int lightOnContainer;
+  const _Accent(
+    this.primary,
+    this.container,
+    this.onContainer, {
+    required this.lightPrimary,
+    required this.lightContainer,
+    required this.lightOnContainer,
+  });
 }
 
 const _accents = {
-  'violet': _Accent(0xFFA78BFA, 0xFF3B2A78, 0xFFE9DFFF),
-  'ember': _Accent(0xFFFB923C, 0xFF5A2D0C, 0xFFFFE7D1),
-  'moss': _Accent(0xFF86EFAC, 0xFF14442B, 0xFFD3F8DF),
+  'violet': _Accent(0xFFA78BFA, 0xFF3B2A78, 0xFFE9DFFF,
+      lightPrimary: 0xFF6D3FE0,
+      lightContainer: 0xFFE7DDFF,
+      lightOnContainer: 0xFF23145C),
+  // Light Ember/Moss primaries are darker, AA-readable shades of the same
+  // hue on white; light containers reuse the dark onContainer wash.
+  'ember': _Accent(0xFFFB923C, 0xFF5A2D0C, 0xFFFFE7D1,
+      lightPrimary: 0xFFB45309,
+      lightContainer: 0xFFFFE7D1,
+      lightOnContainer: 0xFF4A2408),
+  'moss': _Accent(0xFF86EFAC, 0xFF14442B, 0xFFD3F8DF,
+      lightPrimary: 0xFF15803D,
+      lightContainer: 0xFFD3F8DF,
+      lightOnContainer: 0xFF0C2E1D),
 };
 
 _Accent _accentFor(String id) => _accents[id] ?? _accents['violet']!;
@@ -284,19 +332,21 @@ ThemeData buildAppTheme({
   final scheme = base ??
       ColorScheme(
     brightness: dark ? Brightness.dark : Brightness.light,
-    // Light mode uses the (dark) container as primary so white text on
-    // it stays AA. Dark mode uses the bright accent on near-black.
-    primary: dark ? Color(a.primary) : Color(a.container),
+    // Dark mode uses the bright accent on near-black; light mode uses the
+    // darker same-hue primary so white/dark text on it stays AA.
+    primary: dark ? Color(a.primary) : Color(a.lightPrimary),
     onPrimary:
         dark ? onAccent : const Color(0xFFFFFFFF),
-    primaryContainer: Color(a.container),
-    onPrimaryContainer: Color(a.onContainer),
-    secondary: const Color(0xFFF5B84B),
+    primaryContainer:
+        dark ? Color(a.container) : Color(a.lightContainer),
+    onPrimaryContainer:
+        dark ? Color(a.onContainer) : Color(a.lightOnContainer),
+    secondary: dark ? const Color(0xFFF5B84B) : const Color(0xFFC98200),
     onSecondary: const Color(0xFF2A1A00),
     secondaryContainer:
         dark ? const Color(0xFF4A3410) : const Color(0xFFFFE9B8),
     onSecondaryContainer: dark ? const Color(0xFFFFE9B8) : const Color(0xFF2A1A00),
-    tertiary: const Color(0xFF5EEAD4),
+    tertiary: dark ? const Color(0xFF5EEAD4) : const Color(0xFF0F9D8A),
     onTertiary: const Color(0xFF06302A),
     tertiaryContainer:
         dark ? const Color(0xFF0B3B34) : const Color(0xFFC9F5EC),
@@ -349,7 +399,7 @@ ThemeData _finish(ThemeData base, ColorScheme scheme) {
     headlineLarge: display(text.headlineLarge,
         weight: FontWeight.w600, size: 26, height: 1.2),
     headlineMedium: display(text.headlineMedium,
-        weight: FontWeight.w600, size: 24, height: 1.2),
+        weight: FontWeight.w600, size: 26, height: 1.2),
     headlineSmall: display(text.headlineSmall,
         weight: FontWeight.w600, size: 20, height: 1.25),
     titleLarge: ui(text.titleLarge, weight: FontWeight.w600, size: 20),
@@ -361,7 +411,8 @@ ThemeData _finish(ThemeData base, ColorScheme scheme) {
     labelLarge: ui(text.labelLarge, weight: FontWeight.w600, size: 14),
     labelMedium: ui(text.labelMedium, weight: FontWeight.w500, size: 12),
     labelSmall:
-        ui(text.labelSmall, weight: FontWeight.w500, size: 11, height: 1.2),
+        ui(text.labelSmall, weight: FontWeight.w500, size: 11, height: 1.2)
+            .copyWith(letterSpacing: 0.4),
   );
 
   return base.copyWith(

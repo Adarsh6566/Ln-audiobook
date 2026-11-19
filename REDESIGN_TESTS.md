@@ -67,3 +67,19 @@ spot-check Windows desktop where noted.
       golden shells awaiting masters) + smoke finders FIXED (add
       sheet labels, Voice Lab entry, Telugu check moved to lab,
       YOUR LIBRARY count)
+
+## Redesign round 2 (v2 brief) — in progress
+- [x] P7: covers_brief.md + README (assignment, recolour, perf;
+      old cover-brief.md removed)
+- [x] Rationale: nav decision + proofreading journey + 17-defect map
+- [x] P2: theme tokens aligned (light primaries/secondary/tertiary,
+      headline 26, label spacing, chips 8dp, ShelfInsets);
+      flutter_svg BLOCKED (needs xml<=7.0.1; EPUB dep untouched —
+      owner call: downgrade xml or drop SVG icons)
+- [ ] P1: Book model (favourite, deletedAt/trash, coverSeed/Family)
+- [ ] P3: Covers rework (families, monogram, contrast test)
+- [ ] P4: Shelf rework (status chips, Filter&sort, search, 96dp
+      rows, hero/carousel, FAB rules, trash+undo, select mode)
+- [ ] P5: Reader fixes (status line, fade, collapsible sheet,
+      chevrons+hint, scrubber units, tonal chips, highlight)
+- [ ] P6: Settings regroup (8 groups, Voices + Trash screens)

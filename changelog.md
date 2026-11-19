@@ -5,6 +5,15 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Round-2 tokens: theme aligned, briefs done
+- Theme matches spec hexes (light primaries/secondary/tertiary,
+  headline 26, label tracking, 8dp chips) + ShelfInsets helper.
+- flutter_svg NOT added: needs xml<=7.0.1, EPUB dep untouched.
+  Owner call: downgrade xml or drop SVG icons for now.
+- docs/covers_brief.md (artist brief), rationale defect map, old
+  brief removed.
+- `dart analyze`: 0 errors, 0 warnings.
+
 ### 2026-11-20 — Batch 2 complete: tests land, smoke fixed
 - New `test/widget_cover_test.dart` (determinism, initials,
   kindColor) and `test/reader_text_test.dart` (empty-chapter unit
