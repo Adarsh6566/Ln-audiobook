@@ -69,7 +69,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
       bottomNavigationBar: const MiniPlayer(),
       body: ListenableBuilder(
-        listenable: Listenable.merge([s.library, s.reader]),
+        listenable:
+            Listenable.merge([s.library, s.reader, s.settings]),
         builder: (context, _) {
           final books = s.library.books;
           final visible = _kind == null
@@ -243,6 +244,21 @@ class _GridTile extends StatelessWidget {
 
   const _GridTile({required this.book});
 
+  static IconData _kindIcon(String kind) {
+    switch (kind) {
+      case 'web':
+        return Icons.language;
+      case 'epub':
+        return Icons.menu_book_outlined;
+      case 'pdf':
+        return Icons.picture_as_pdf_outlined;
+      case 'photos':
+        return Icons.photo_outlined;
+      default:
+        return Icons.book_outlined;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final progress = _bookProgress(book);
@@ -282,6 +298,38 @@ class _GridTile extends StatelessWidget {
                       itemBuilder: (_) => bookMenuItems(book),
                     ),
                   ),
+                  // Title bar: always on unless titles are hidden in
+                  // Settings. It carries the name when a first-page cover
+                  // is used (the page art has no clean title of its own).
+                  if (AppServices.instance.settings.coverTitles)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: progress == null ? 0 : 3,
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(book.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      height: 1.2)),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(_kindIcon(book.kind.name),
+                                size: 16,
+                                color: Colors.white
+                                    .withValues(alpha: 0.85)),
+                          ],
+                        ),
+                      ),
+                    ),
                   Positioned(
                     left: 0,
                     right: 0,

@@ -89,6 +89,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: _s.settings.dynamicColor,
               onChanged: (v) => _s.settings.update(dynamicColor: v),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Titles on covers'),
+              subtitle: const Text(
+                  'Show the book name on cover art and tiles'),
+              value: _s.settings.coverTitles,
+              onChanged: (v) => _s.settings.update(coverTitles: v),
+            ),
             const _Section('Reading', Icons.menu_book_outlined),
             const Text('Reader text face and background. '
                 'Applies on the reading screen.'),

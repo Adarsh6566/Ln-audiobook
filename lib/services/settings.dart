@@ -36,6 +36,10 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   String readerFont = 'literata';
   String readerBackground = 'night';
 
+  /// Titles drawn on cover art and tiles. Switched off hides both (used
+  /// with custom first-page covers that carry their own titles).
+  bool coverTitles = true;
+
   /// Size of the chapter text on the reading screen.
   double textSize = 18;
 
@@ -62,6 +66,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         s.accent = _known(json['accent'] as String?,
             const ['violet', 'ember', 'moss'], s.accent);
         s.dynamicColor = json['dynamicColor'] as bool? ?? s.dynamicColor;
+        s.coverTitles = json['coverTitles'] as bool? ?? s.coverTitles;
         final savedFont = json['readerFont'] as String?;
         if (savedFont != null && savedFont.isNotEmpty) {
           s.readerFont = savedFont;
@@ -119,6 +124,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     bool? dynamicColor,
     String? readerFont,
     String? readerBackground,
+    bool? coverTitles,
   }) async {
     this.textSize = (textSize ?? this.textSize).clamp(14, 30).toDouble();
     this.threads = threads ?? this.threads;
@@ -138,6 +144,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         (readerBackground == null || readerBackground.isEmpty)
             ? this.readerBackground
             : readerBackground;
+    this.coverTitles = coverTitles ?? this.coverTitles;
     await _save();
   }
 
@@ -167,6 +174,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'dynamicColor': dynamicColor,
       'readerFont': readerFont,
       'readerBackground': readerBackground,
+      'coverTitles': coverTitles,
       'customVoices': [for (final v in customVoices) voiceToJson(v)],
     }));
     notifyListeners();

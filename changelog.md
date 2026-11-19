@@ -5,6 +5,16 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Both titles + cover-titles switch + 6 new palettes (user to verify on device)
+- Grid tiles show both again: in-art title AND overlay bar (bar
+  carries the name once first-page covers land). New "Titles on
+  covers" switch in Settings > Look and feel hides both at once.
+- `BookCover` rebuilds off the setting; shelf listens to settings so
+  the toggle applies live.
+- 6 new saturated palettes (lime, cyan, goldenrod, tangerine,
+  crimson, sky slate): 16 total, beyond pink/white inks.
+- `dart analyze lib test`: 0 errors, 0 warnings. Full restart (R).
+
 ### 2026-11-20 — Titles back on covers, bar removed (user to verify on device)
 - Reverted: grid tiles are pure cover art again (title drawn in the
   safe zone, 4 lines max) + corner ⋯ + dark-blue bottom-edge progress.

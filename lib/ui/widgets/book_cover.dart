@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../services/app_services.dart';
 import '../theme.dart';
 
 /// Stable seed from a title. Same title, same cover.
@@ -43,6 +44,12 @@ const _palettes = [
   CoverPalette(Color(0xFF0F2D2D), Color(0xFF0F766E), Color(0xFFF2EFE6)),
   CoverPalette(Color(0xFF2A1038), Color(0xFF7E22CE), Color(0xFFF6EFDD)),
   CoverPalette(Color(0xFFCBD5E1), Color(0xFFF1F5F9), Color(0xFF1E3A8A)),
+  CoverPalette(Color(0xFF1A2E05), Color(0xFF4D7C0F), Color(0xFFD9F99D)),
+  CoverPalette(Color(0xFF082F49), Color(0xFF0369A1), Color(0xFF67E8F9)),
+  CoverPalette(Color(0xFF451A03), Color(0xFFB45309), Color(0xFFFDE047)),
+  CoverPalette(Color(0xFF431407), Color(0xFFC2410C), Color(0xFFFDBA74)),
+  CoverPalette(Color(0xFF450A0A), Color(0xFFB91C1C), Color(0xFFFECACA)),
+  CoverPalette(Color(0xFF0F172A), Color(0xFF334155), Color(0xFFBAE6FD)),
 ];
 
 CoverPalette coverPaletteFor(String title) =>
@@ -100,6 +107,11 @@ class BookCover extends StatelessWidget {
   /// Saved cover image, or null for generated art.
   final File? coverFile;
 
+  /// Draw the title in the art's safe zone. The grid tile's overlay bar
+  /// is separate; both stay on unless titles are switched off in
+  /// Settings (the bar hides too, so first-page covers stay clean).
+  final bool showTitle;
+
   const BookCover(
       {super.key,
       required this.title,
@@ -107,38 +119,48 @@ class BookCover extends StatelessWidget {
       this.width = 56,
       this.radius = AppRadius.cover,
       this.aspect = 1.5,
-      this.coverFile});
+      this.coverFile,
+      this.showTitle = true});
 
   @override
   Widget build(BuildContext context) {
-    final file = coverFile;
-    final height = width * aspect;
-    if (file != null) {
-      return Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
-              blurRadius: width * 0.18,
-              offset: Offset(0, width * 0.06),
+    // Rebuilds when the titles switch flips in Settings.
+    return ListenableBuilder(
+      listenable: AppServices.instance.settings,
+      builder: (context, _) {
+        final file = coverFile;
+        final height = width * aspect;
+        if (file != null) {
+          return Container(
+            width: width,
+            height: height,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: width * 0.18,
+                  offset: Offset(0, width * 0.06),
+                ),
+              ],
             ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Image.file(
-          file,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _generated(context),
-        ),
-      );
-    }
-    return _generated(context);
+            clipBehavior: Clip.antiAlias,
+            child: Image.file(
+              file,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  _generated(context, showTitle: showTitle),
+            ),
+          );
+        }
+        return _generated(context, showTitle: showTitle);
+      },
+    );
   }
 
-  Widget _generated(BuildContext context) {
+  Widget _generated(BuildContext context, {required bool showTitle}) {
+    final settings = AppServices.instance.settings;
+    final titlesOn = showTitle && settings.coverTitles;
     final palette = coverPaletteFor(title);
     final height = width * aspect;
     return Container(
@@ -177,8 +199,10 @@ class BookCover extends StatelessWidget {
             bottom: 0,
             child: Container(width: 2, color: Colors.black.withValues(alpha: 0.25)),
           ),
-          // Title in the safe zone.
-          Positioned(
+          // Title in the safe zone (off when titles are hidden in
+          // Settings, e.g. for first-page covers with their own titles).
+          if (titlesOn)
+            Positioned(
             left: width * 0.1,
             right: width * 0.1,
             bottom: height * 0.06,
