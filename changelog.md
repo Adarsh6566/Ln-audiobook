@@ -5,6 +5,15 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Shelf: toggle in chip row, sleek square grid (user to verify on device)
+- Grid/list toggle moved off the app bar into the scrollable filter
+  row (sits after the kind chips).
+- Grid tiles go sharp square: square card, square full-bleed cover
+  (new `radius` param on `BookCover`), tighter text block. Aspect
+  ratio retuned for the slimmer tile.
+- `dart analyze` on touched files: 0 errors, 0 warnings.
+- Hot reload should be enough.
+
 ### 2026-11-20 — Settings tidy + Voice Lab rename + shelf filters/grid (user to verify on device)
 - Appearance is a dropdown (the segmented control squeezed labels to
   make room for its tick). Removed the redundant "Narrator voice"

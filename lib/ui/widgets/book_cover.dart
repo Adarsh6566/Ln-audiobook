@@ -87,8 +87,15 @@ class BookCover extends StatelessWidget {
   final String kind;
   final double width;
 
+  /// Corner radius. Square (0) for dense grids, rounded for hero spots.
+  final double radius;
+
   const BookCover(
-      {super.key, required this.title, this.kind = 'web', this.width = 56});
+      {super.key,
+      required this.title,
+      this.kind = 'web',
+      this.width = 56,
+      this.radius = AppRadius.cover});
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +105,7 @@ class BookCover extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.cover),
+        borderRadius: BorderRadius.circular(radius),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,

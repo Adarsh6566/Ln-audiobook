@@ -60,11 +60,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 title: const Text('Audiobook'),
                 actions: [
                   IconButton(
-                    tooltip: _grid ? 'List view' : 'Grid view',
-                    icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
-                    onPressed: () => setState(() => _grid = !_grid),
-                  ),
-                  IconButton(
                     tooltip: 'Voice Lab',
                     icon: const Icon(Icons.graphic_eq),
                     onPressed: () => Navigator.push(
@@ -94,6 +89,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     _KindFilter(
                       selected: _kind,
                       onSelect: (v) => setState(() => _kind = v),
+                      grid: _grid,
+                      onToggleView: () => setState(() => _grid = !_grid),
                     ),
                     if (!_grid) ...[
                       _SectionLabel('Your library · ${visible.length}'),
@@ -116,7 +113,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             crossAxisCount: 2,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
-                            childAspectRatio: 0.56,
+                            childAspectRatio: 0.50,
                           ),
                           delegate: SliverChildBuilderDelegate(
                             (c, i) => _GridTile(book: visible[i]),
@@ -132,16 +129,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 }
 
-/// Kind filter chips. Telugu filtering waits on a Book language flag.
+/// Kind filter chips with the grid/list toggle riding at the end.
 class _KindFilter extends StatelessWidget {
   final String? selected;
   final ValueChanged<String?> onSelect;
+  final bool grid;
+  final VoidCallback onToggleView;
 
-  const _KindFilter({required this.selected, required this.onSelect});
+  const _KindFilter({
+    required this.selected,
+    required this.onSelect,
+    required this.grid,
+    required this.onToggleView,
+  });
 
   @override
   Widget build(BuildContext context) {
     const kinds = ['web', 'epub', 'pdf', 'photos'];
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: SingleChildScrollView(
@@ -167,6 +172,13 @@ class _KindFilter extends StatelessWidget {
                 onSelected: (_) => onSelect(selected == k ? null : k),
               ),
             ],
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: grid ? 'List view' : 'Grid view',
+              icon: Icon(grid ? Icons.view_list : Icons.grid_view,
+                  color: scheme.primary),
+              onPressed: onToggleView,
+            ),
           ],
         ),
       ),
@@ -199,22 +211,28 @@ class _GridTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final progress = _bookProgress(book);
+    // Sharp square card, full-bleed cover, tight text block.
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
+      shape: const RoundedRectangleBorder(),
       child: InkWell(
         onTap: () => _openBook(context, book),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: Center(
-                child: BookCover(
-                    title: book.title, kind: book.kind.name, width: 110),
+              child: LayoutBuilder(
+                builder: (c, constraints) => BookCover(
+                  title: book.title,
+                  kind: book.kind.name,
+                  width: constraints.maxWidth,
+                  radius: 0,
+                ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -225,8 +243,8 @@ class _GridTile extends StatelessWidget {
                   const SizedBox(height: 4),
                   KindChip(book.kind.name),
                   if (progress != null) ...[
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(value: progress, minHeight: 4),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(value: progress, minHeight: 3),
                   ],
                 ],
               ),
