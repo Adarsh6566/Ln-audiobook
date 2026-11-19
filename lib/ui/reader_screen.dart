@@ -6,6 +6,7 @@ import '../library/library.dart';
 import '../reader/reader_controller.dart';
 import '../reader/utterances.dart';
 import '../services/app_services.dart';
+import '../text/sentences.dart';
 import '../text/telugu.dart';
 import 'chapter_status.dart';
 import 'playback_log_screen.dart';

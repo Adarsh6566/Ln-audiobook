@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../reader/utterances.dart';
+import '../../text/sentences.dart';
 import '../theme.dart';
 
 class SentenceParagraph extends StatelessWidget {
