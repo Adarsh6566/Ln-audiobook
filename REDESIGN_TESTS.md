@@ -47,16 +47,18 @@ spot-check Windows desktop where noted.
 - [x] G: Onboarding LANDED (3 steps, skip, shows once, empty shelf
       kept for afterwards)
 
-## Batch 2 — in progress (7 streams; P0 #1/#2 parked for lawyer)
-- [ ] N: Bottom NavigationBar (Shelf/Add/Settings) + mini-player
-      docking + shelf Telugu chip
+## Batch 2 — N + T + L banked, P/Q to go
+- [x] N: Bottom NavigationBar (Shelf/Add/Settings) + mini-player
+      docking + shelf Telugu chip LANDED (dynamic cast replaced
+      with real `b.telugu` now that T is in)
+- [x] T: Telugu Book flag LANDED (detection at import for
+      epub/pdf/photos, threshold 0.05, compat tests)
 - [x] O: Book index overflow menu LANDED (Rename / generated /
       Remove via shared helpers; pops to shelf on Remove)
-- [ ] L: Lock-screen art + notification actions (audit + wire,
-      device check by owner)
+- [x] L: Lock-screen art LANDED (artUri from saved covers, 10s
+      rewind pinned; device check by owner)
 - [x] W: Windows two-pane Reader LANDED (>=840dp chapter pane;
       phone layout untouched; Chapters button hidden on wide)
 - [ ] P: PDF first-page cover via pdfrx (owner must confirm Windows
       Dev Mode + successful build)
-- [ ] T: Telugu Book flag (compat-tested) + detection at import
 - [ ] Q: Widget + golden tests (EN + TE, 1.0x/2.0x), smoke test green

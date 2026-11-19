@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../books/imported_book.dart';
+import '../text/telugu.dart';
 import '../web/chapter_extractor.dart';
 
 class ChapterRef {
@@ -55,6 +56,10 @@ class Book {
   bool continuous;
   DateTime updatedAt;
 
+  /// The book's text is substantially Telugu (set on import from the
+  /// chapter paragraphs). Old shelves have no key and read as false.
+  bool telugu;
+
   /// Custom cover: file name under <library>/covers/ (EPUB art, PDF first
   /// page). Null means the generated cover. Old shelves have no key.
   String? cover;
@@ -68,6 +73,7 @@ class Book {
     this.sentenceIndex = 0,
     Map<int, ChapterMark>? marks,
     this.continuous = true,
+    this.telugu = false,
     DateTime? updatedAt,
     this.cover,
   })  : marks = marks ?? {},
@@ -121,6 +127,7 @@ class Book {
           '$key': [value.sentence, value.total],
       },
       'continuous': continuous,
+      'telugu': telugu,
       'updatedAt': updatedAt.toIso8601String(),
       if (coverName != null) 'cover': coverName,
     };
@@ -143,6 +150,7 @@ class Book {
             ),
         },
         continuous: json['continuous'] as bool? ?? true,
+        telugu: json['telugu'] as bool? ?? false,
         cover: json['cover'] as String?,
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );
@@ -272,6 +280,7 @@ class Library extends ChangeNotifier {
       title: imported.title,
       chapters: refs,
       chapterIndex: firstStory < 0 ? 0 : firstStory,
+      telugu: _isTeluguBook(imported),
     );
     for (final (i, c) in imported.chapters.indexed) {
       await saveChapter(
@@ -447,6 +456,17 @@ class Library extends ChangeNotifier {
       await _audioFormatFile.writeAsString('$audioFormat');
     }
   }
+}
+
+/// Whether an imported book reads as Telugu: more than a trace of its
+/// paragraphs contain Telugu script. Kind-agnostic: EPUB, PDF and photo
+/// books all arrive here with their full text. Web books are left false;
+/// their text arrives chapter by chapter (follow-up).
+bool _isTeluguBook(ImportedBook imported) {
+  final texts = <String>[
+    for (final c in imported.chapters) ...?c.paragraphs,
+  ];
+  return teluguShare(texts) > 0.05;
 }
 
 final _separators = RegExp(r'\s+[-|–—:•·]\s+');

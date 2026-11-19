@@ -47,7 +47,12 @@ class JustAudioOut implements AudioOut {
   final AudioPlayer player;
   final void Function(String event) log;
 
-  JustAudioOut(this.player, {this.log = _ignore}) {
+  /// Supplies the current book's cover art for the lock-screen
+  /// notification, or null when the book has no saved cover. Evaluated
+  /// per item so a book switch mid-queue picks up the new cover.
+  final Uri? Function()? coverArt;
+
+  JustAudioOut(this.player, {this.log = _ignore, this.coverArt}) {
     // What makes playback stop or start, for the playback log. just_audio
     // itself pauses for calls and unplugged headphones and resumes after
     // a call; this only records it.
@@ -82,8 +87,14 @@ class JustAudioOut implements AudioOut {
 
   bool _interrupted = false;
 
-  static AudioSource _source(AudioItem item) => AudioSource.file(item.path,
-      tag: MediaItem(id: item.id, title: item.title, album: item.album));
+  AudioSource _source(AudioItem item) => AudioSource.file(item.path,
+      tag: MediaItem(
+          id: item.id,
+          title: item.title,
+          album: item.album,
+          // audio_service handles file:// artUris (loads via toFilePath),
+          // so a saved cover PNG shows on the lock screen / notification.
+          artUri: coverArt?.call()));
 
   @override
   Stream<int?> get currentIndexStream => player.currentIndexStream;

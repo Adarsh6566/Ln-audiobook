@@ -5,7 +5,15 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
-### 2026-11-20 — Batch 2 streams O + W landed
+### 2026-11-20 — Batch 2 streams N + T + L + O + W landed
+- Bottom NavigationBar (Shelf/Add/Settings) with mini-player
+  docked above it; shelf Telugu chip (real `b.telugu`).
+- Telugu Book flag: detected at import for epub/pdf/photos
+  (0.05 share), compat-tested, old shelves read false.
+- Lock-screen art from saved covers (file artUri verified
+  supported), 10 s rewind pinned; device check is owner's.
+- Book index overflow menu; Windows two-pane Reader.
+- `dart analyze`: 0 errors, 0 warnings throughout.
 - Book index: ⋯ overflow (Rename / generated cover / Remove),
   pops to shelf on Remove.
 - Reader: two-pane at ≥840dp (320dp chapter list, phone layout

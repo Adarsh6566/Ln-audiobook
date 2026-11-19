@@ -146,4 +146,37 @@ void main() {
     expect(again.byId('pdf1')!.cover, isNull);
     expect(again.coverFile(again.byId('pdf1')!), isNull);
   });
+
+  test('books saved without a telugu key predate detection and read as English',
+      () async {
+    final lib = await _openWith(_v040);
+    for (final id in ['web1', 'epub1', 'pdf1', 'old']) {
+      expect(lib.byId(id)!.telugu, isFalse, reason: id);
+    }
+  });
+
+  test('imported Telugu books are flagged; the flag survives a reload',
+      () async {
+    final lib = await _openWith(_v040);
+    final teluguBook = await lib.addImported(
+        const ImportedBook('Telugu Novel', null, [
+          ImportedChapter('Part 1', paragraphs: [
+            'అతను ఇంటికి వెళ్ళాడు.',
+            'ఆమె పుస్తకం చదివింది.',
+            'వారు మాట్లాడుకున్నారు.',
+          ]),
+        ]),
+        BookKind.epub);
+    expect(teluguBook.telugu, isTrue);
+    final englishBook = await lib.addImported(
+        const ImportedBook('English Novel', null, [
+          ImportedChapter('Part 1', paragraphs: ['One.', 'Two.']),
+        ]),
+        BookKind.pdf);
+    expect(englishBook.telugu, isFalse);
+
+    final again = await Library.open(lib.root);
+    expect(again.byId(teluguBook.id)!.telugu, isTrue);
+    expect(again.byId(englishBook.id)!.telugu, isFalse);
+  });
 }

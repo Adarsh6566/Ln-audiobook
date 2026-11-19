@@ -21,9 +21,9 @@ import 'theme.dart';
 import 'voice_card.dart';
 import 'voice_lab_screen.dart';
 import 'widgets/add_sheet.dart';
+import 'widgets/app_nav.dart';
 import 'widgets/book_cover.dart';
 import 'widgets/kind_chip.dart';
-import 'widgets/mini_player.dart';
 
 /// Home: what to continue, then your web novels and books, most recent first.
 class LibraryScreen extends StatefulWidget {
@@ -34,15 +34,16 @@ class LibraryScreen extends StatefulWidget {
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
-  /// Kind filter, or null for everything. Telugu gets its own chip once
-  /// Book carries a language flag (open question; needs a model change).
+  /// Shelf filter: a kind name, 'telugu' for Telugu-language books, or
+  /// null for everything.
   String? _kind;
   bool _grid = false;
 
   @override
   Widget build(BuildContext context) {
     final s = AppServices.instance;
-    return Scaffold(
+    return AppNav(
+      selectedIndex: 0,
       appBar: AppBar(
         title: const Text('Audiobook'),
         actions: [
@@ -69,15 +70,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Add'),
       ),
-      bottomNavigationBar: const MiniPlayer(),
       body: ListenableBuilder(
         listenable:
             Listenable.merge([s.library, s.reader, s.settings]),
         builder: (context, _) {
           final books = s.library.books;
-          final visible = _kind == null
-              ? books
-              : books.where((b) => b.kind.name == _kind).toList();
+          final visible = switch (_kind) {
+            null => books,
+            'telugu' => books.where((b) => b.telugu).toList(),
+            _ => books.where((b) => b.kind.name == _kind).toList(),
+          };
           return Column(
             children: [
               if (books.isNotEmpty)
@@ -183,12 +185,38 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   Navigator.pop(c);
                 },
               ),
+            RadioListTile<String?>(
+              title: const Text('Telugu'),
+              secondary: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                    // 'telugu' is not a kind, so this is the fallback
+                    // purple from kindColor.
+                    color: kindColor('telugu'),
+                    shape: BoxShape.circle),
+              ),
+              value: 'telugu',
+              groupValue: _kind,
+              onChanged: (v) {
+                setState(() => _kind = v);
+                Navigator.pop(c);
+              },
+            ),
             const SizedBox(height: 16),
           ],
         ),
       ),
     );
   }
+}
+
+/// Label for the shelf filter button: kind names use their kind label,
+// 'telugu' is a language filter rather than a kind.
+String shelfFilterLabel(String? filter) {
+  if (filter == null) return 'All books';
+  if (filter == 'telugu') return 'Telugu';
+  return kindLabel(filter);
 }
 
 /// Fixed toolbar under the app bar: filter on the left, view toggle on
@@ -215,8 +243,7 @@ class _ShelfToolbar extends StatelessWidget {
           TextButton.icon(
             onPressed: onFilter,
             icon: const Icon(Icons.filter_list),
-            label:
-                Text(filter == null ? 'All books' : kindLabel(filter!)),
+            label: Text(shelfFilterLabel(filter)),
           ),
           const Spacer(),
           IconButton(

@@ -68,9 +68,20 @@ class AppServices {
     await player.setSpeed(settings.speed);
 
     late final AppServices services;
-    final reader = ReaderController(
+    late final ReaderController reader;
+    // Lock-screen art: the book's saved cover file, if it has one.
+    // Uri.file is safe here: audio_service loads file:// artUris directly.
+    final out = JustAudioOut(player,
+        log: playbackLog.add,
+        coverArt: () {
+          final cover = reader.book == null
+              ? null
+              : library.coverFile(reader.book!);
+          return cover == null ? null : Uri.file(cover.path);
+        });
+    reader = ReaderController(
       library: library,
-      out: JustAudioOut(player, log: playbackLog.add),
+      out: out,
       log: playbackLog.add,
       voice: voice.engine,
       source: WebChapterSource(

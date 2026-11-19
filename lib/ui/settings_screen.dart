@@ -5,6 +5,7 @@ import 'background_play_card.dart';
 import 'playback_log_screen.dart';
 import 'theme.dart';
 import 'voice_lab_screen.dart';
+import 'widgets/app_nav.dart';
 
 
 class SettingsScreen extends StatefulWidget {
@@ -34,7 +35,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
+    return AppNav(
+      selectedIndex: 2,
       appBar: AppBar(title: const Text('Settings')),
       body: ListenableBuilder(
         listenable: _s.settings,
