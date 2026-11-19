@@ -5,6 +5,16 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix theme compile errors (user reported on device)
+- `theme.dart`: `ReaderPalette` const constructor takes `Color`s directly
+  (parameters aren't constant expressions); renamed the shadowing
+  `scheme` parameter to `base`.
+- `theme.dart`: light-mode primary now uses the dark container colour so
+  white text on it stays readable (was near-unreadable lavender/white).
+- NOTE: `dynamic_color` errors (`package not resolved`,
+  `DynamicColorBuilder undefined`) mean `flutter pub get` hasn't run yet
+  on that machine — required after the pubspec change, then full restart.
+
 ### 2026-11-20 — Design system: Quiet Library at Night (user to verify on device)
 - NEW `lib/ui/theme.dart`: Midnight Ink (default), Paper, AMOLED schemes;
   Violet/Ember/Moss accents (primary family only); `AppColors` extension

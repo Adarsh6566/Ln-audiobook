@@ -202,11 +202,11 @@ const defaultAccent = 'violet';
 
 /// Reader backgrounds, independent of the app theme.
 const readerBackgroundOptions = [
-  ReaderPalette('night', 'Night', 0xFF0E0D14, 0xFFE4E1EE),
-  ReaderPalette('paper', 'Paper', 0xFFFBF8F3, 0xFF1D1A26),
-  ReaderPalette('sepia', 'Sepia', 0xFFF4ECD8, 0xFF3B2F22),
-  ReaderPalette('sage', 'Sage', 0xFFE3EADF, 0xFF26332A),
-  ReaderPalette('black', 'True Black', 0xFF000000, 0xFFD8D5E0),
+  ReaderPalette('night', 'Night', Color(0xFF0E0D14), Color(0xFFE4E1EE)),
+  ReaderPalette('paper', 'Paper', Color(0xFFFBF8F3), Color(0xFF1D1A26)),
+  ReaderPalette('sepia', 'Sepia', Color(0xFFF4ECD8), Color(0xFF3B2F22)),
+  ReaderPalette('sage', 'Sage', Color(0xFFE3EADF), Color(0xFF26332A)),
+  ReaderPalette('black', 'True Black', Color(0xFF000000), Color(0xFFD8D5E0)),
 ];
 
 class ReaderPalette {
@@ -214,9 +214,7 @@ class ReaderPalette {
   final String name;
   final Color background;
   final Color text;
-  const ReaderPalette(this.id, this.name, int background, int text)
-      : background = Color(background),
-        text = Color(text);
+  const ReaderPalette(this.id, this.name, this.background, this.text);
 }
 
 ReaderPalette readerPaletteFor(String id) => readerBackgroundOptions
@@ -260,7 +258,7 @@ ThemeData buildAppTheme({
   required bool dark,
   bool amoled = false,
   String accent = defaultAccent,
-  ColorScheme? scheme,
+  ColorScheme? base,
 }) {
   final a = _accentFor(accent);
   final bg = amoled
@@ -282,11 +280,14 @@ ThemeData buildAppTheme({
   final outline = dark ? const Color(0xFF353446) : const Color(0xFFD9D1C4);
   final onAccent = dark ? const Color(0xFF1B1033) : const Color(0xFFFFFFFF);
 
-  final scheme = scheme ??
+  final scheme = base ??
       ColorScheme(
     brightness: dark ? Brightness.dark : Brightness.light,
-    primary: Color(a.primary),
-    onPrimary: accent == 'violet' && !dark ? const Color(0xFFFFFFFF) : onAccent,
+    // Light mode uses the (dark) container as primary so white text on
+    // it stays AA. Dark mode uses the bright accent on near-black.
+    primary: dark ? Color(a.primary) : Color(a.container),
+    onPrimary:
+        dark ? onAccent : const Color(0xFFFFFFFF),
     primaryContainer: Color(a.container),
     onPrimaryContainer: Color(a.onContainer),
     secondary: const Color(0xFFF5B84B),
@@ -470,9 +471,9 @@ ThemeData _finish(ThemeData base, ColorScheme scheme) {
   ColorScheme? darkDynamic,
 }) {
   ThemeData light() =>
-      buildAppTheme(dark: false, accent: accent, scheme: lightDynamic);
+      buildAppTheme(dark: false, accent: accent, base: lightDynamic);
   ThemeData dark() =>
-      buildAppTheme(dark: true, accent: accent, scheme: darkDynamic);
+      buildAppTheme(dark: true, accent: accent, base: darkDynamic);
   ThemeData amoled() => buildAppTheme(dark: true, amoled: true, accent: accent);
   switch (appearance) {
     case 'light':
