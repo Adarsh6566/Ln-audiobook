@@ -5,6 +5,16 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Batch 2 stream P landed: PDF first-page covers
+- pdfrx 2.13.1 (Dart ^3.13-compatible) renders page 1 (~400px) to
+  the book's saved cover at import; every touchpoint guarded, so a
+  missing/broken PDFium silently keeps generated covers and imports
+  never fail on its account.
+- Owner gates before trusting it: Windows Dev Mode on, Windows +
+  Android builds succeed, fresh PDF import shows art, APK size delta
+  checked.
+- `dart analyze`: 0 errors, 0 warnings.
+
 ### 2026-11-20 — Batch 2 streams N + T + L + O + W landed
 - Bottom NavigationBar (Shelf/Add/Settings) with mini-player
   docked above it; shelf Telugu chip (real `b.telugu`).

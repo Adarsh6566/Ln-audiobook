@@ -6,6 +6,9 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:pdfrx/pdfrx.dart';
 
 import '../library/library.dart';
 import 'epub.dart';
@@ -35,9 +38,70 @@ Future<Book> importBook(Library library, String fileName, Uint8List bytes,
   try {
     final imported = await Isolate.run(_parseJob(kind, bytes, title, status.sendPort));
     onStatus?.call('Saving ${imported.chapters.length} chapters…');
-    return await library.addImported(imported, kind);
+    final book = await library.addImported(imported, kind);
+    if (kind == BookKind.pdf) {
+      // Best-effort first-page art; the generated cover stays the fallback.
+      await _savePdfFirstPageCover(library, book, bytes, onStatus);
+    }
+    return book;
   } finally {
     status.close();
+  }
+}
+
+/// Renders the PDF's first page at ~400px wide and saves it as the book's
+/// cover. Everything pdfrx touches can fail (PDFium native library missing on
+/// Windows without Developer Mode, corrupt page one, giant page): any failure
+/// silently keeps the generated cover so the import still lands.
+Future<void> _savePdfFirstPageCover(
+  Library library,
+  Book book,
+  Uint8List bytes,
+  void Function(String status)? onStatus,
+) async {
+  try {
+    onStatus?.call('Painting the cover…');
+    final png = await _renderPdfFirstPagePng(bytes);
+    if (png != null) await library.saveCoverBytes(book, png);
+  } catch (_) {
+    // Fall through to the generated cover.
+  }
+}
+
+/// Opens [bytes] with pdfrx/PDFium on this isolate (deliberately not inside
+/// the parse job's isolate, whose closure must stay small) and returns page 1
+/// as PNG bytes, or null when anything goes wrong.
+Future<Uint8List?> _renderPdfFirstPagePng(Uint8List bytes) async {
+  PdfDocument? doc;
+  try {
+    doc = await PdfDocument.openData(bytes);
+    if (doc.pages.isEmpty) return null;
+    final page = doc.pages.first;
+    if (page.width <= 0 || page.height <= 0) return null;
+    var scale = 400 / page.width;
+    // A pathological page (a 1pt-wide banner) must not explode into a
+    // gigapixel: cap the height and shrink the width along with it.
+    if (page.height * scale > 1600) scale = 1600 / page.height;
+    final image = await page.renderForDisplay(
+      fullWidth: page.width * scale,
+      fullHeight: page.height * scale,
+    );
+    if (image == null) return null;
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) return null;
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } finally {
+      image.dispose();
+    }
+  } catch (_) {
+    return null;
+  } finally {
+    try {
+      await doc?.dispose();
+    } catch (_) {
+      // The document never opened; nothing to release.
+    }
   }
 }
 

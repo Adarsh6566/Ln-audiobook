@@ -59,6 +59,7 @@ spot-check Windows desktop where noted.
       rewind pinned; device check by owner)
 - [x] W: Windows two-pane Reader LANDED (>=840dp chapter pane;
       phone layout untouched; Chapters button hidden on wide)
-- [ ] P: PDF first-page cover via pdfrx (owner must confirm Windows
-      Dev Mode + successful build)
+- [x] P: PDF first-page cover via pdfrx LANDED (2.13.1 resolved,
+      render-at-import with full fallback; owner must confirm
+      Windows Dev Mode + Android/Windows builds)
 - [ ] Q: Widget + golden tests (EN + TE, 1.0x/2.0x), smoke test green
