@@ -5,6 +5,18 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Round 2 complete: shelf + reader rework banked
+- Shelf: status chips, Filter & sort sheet, search, 96dp rows with
+  monograms + meta lines, hero/carousel, FAB collapse + padding,
+  trash + undo, select mode, list/grid monogram rule.
+- Reader: status line + hairline, text fade, collapsible sheet,
+  chevron skips + hint, scrubber units + ETA, tonal chip row,
+  filled bookmark, 0.24x highlight, line/margin/intensity
+  settings, reduce-motion support.
+- Full test pass is the owner's: REDESIGN_TESTS.md batches 0-2,
+  flutter test, Windows smoke, golden masters.
+- `dart analyze`: 0 errors, 0 warnings throughout.
+
 ### 2026-11-20 — Round-2 model + covers banked
 - Book: favourite, deletedAt/trash (trash excluded from shelf,
   30-day purge, restore), coverFamily/coverSeed (kind-first,

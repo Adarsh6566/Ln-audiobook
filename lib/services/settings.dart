@@ -51,6 +51,9 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   bool wideMargins = false;
   double highlightStrength = 1.0;
 
+  /// Whether the one-time sentence-skip hint has been shown and handled.
+  bool seenSentenceHint = false;
+
   /// Size of the chapter text on the reading screen.
   double textSize = 18;
 
@@ -79,6 +82,8 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         s.dynamicColor = json['dynamicColor'] as bool? ?? s.dynamicColor;
         s.coverTitles = json['coverTitles'] as bool? ?? s.coverTitles;
         s.onboarded = json['onboarded'] as bool? ?? s.onboarded;
+        s.seenSentenceHint =
+            json['seenSentenceHint'] as bool? ?? s.seenSentenceHint;
         final savedSort = json['shelfSort'] as String?;
         if (savedSort == 'recent' ||
             savedSort == 'title' ||
@@ -152,6 +157,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     String? readerBackground,
     bool? coverTitles,
     bool? onboarded,
+    bool? seenSentenceHint,
     String? shelfSort,
     double? lineSpacing,
     bool? wideMargins,
@@ -177,6 +183,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
             : readerBackground;
     this.coverTitles = coverTitles ?? this.coverTitles;
     this.onboarded = onboarded ?? this.onboarded;
+    this.seenSentenceHint = seenSentenceHint ?? this.seenSentenceHint;
     this.shelfSort = (shelfSort == null || shelfSort.isEmpty)
         ? this.shelfSort
         : shelfSort;
@@ -215,6 +222,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'readerBackground': readerBackground,
       'coverTitles': coverTitles,
       'onboarded': onboarded,
+      'seenSentenceHint': seenSentenceHint,
       'shelfSort': shelfSort,
       'lineSpacing': lineSpacing,
       'wideMargins': wideMargins,

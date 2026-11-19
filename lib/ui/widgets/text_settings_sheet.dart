@@ -1,6 +1,5 @@
-/// Reader text settings sheet: face, size with live EN+TE preview,
-/// background theme. (Line spacing, margins and highlight intensity come
-/// with the chapter scrubber pass.)
+/// Reader text settings sheet: face, size, line spacing, margins and
+/// highlight intensity, with a live EN+TE preview, and background theme.
 library;
 
 import 'package:flutter/material.dart';
@@ -49,13 +48,15 @@ class TextSettingsSheet extends StatelessWidget {
                       style: reading(
                           theme.textTheme.bodyLarge,
                           family: readerFamilyFor(settings.readerFont),
-                          size: settings.textSize),
+                          size: settings.textSize,
+                          height: settings.lineSpacing),
                       children: [
                         TextSpan(
                             style: reading(theme.textTheme.bodyLarge,
                                     family: readerFamilyFor(
                                         settings.readerFont),
-                                    size: settings.textSize + 6)
+                                    size: settings.textSize + 6,
+                                    height: settings.lineSpacing)
                                 .copyWith(color: palette.text),
                             text: 'Chapter One\n'),
                         TextSpan(
@@ -129,6 +130,51 @@ class TextSettingsSheet extends StatelessWidget {
                           }
                         },
                       ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Text('Line spacing'),
+                    Expanded(
+                      child: Slider(
+                        min: 0.8,
+                        max: 1.4,
+                        divisions: 6,
+                        value: settings.lineSpacing,
+                        label: settings.lineSpacing.toStringAsFixed(1),
+                        onChanged: (v) =>
+                            settings.update(lineSpacing: v),
+                      ),
+                    ),
+                    Text(settings.lineSpacing.toStringAsFixed(1),
+                        style: theme.textTheme.bodyMedium),
+                  ],
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Wide margins'),
+                  subtitle:
+                      Text(settings.wideMargins ? 'Wide' : 'Normal'),
+                  value: settings.wideMargins,
+                  onChanged: (v) => settings.update(wideMargins: v),
+                ),
+                Row(
+                  children: [
+                    const Text('Highlight'),
+                    Expanded(
+                      child: Slider(
+                        min: 0.5,
+                        max: 1.5,
+                        divisions: 10,
+                        value: settings.highlightStrength,
+                        label: settings.highlightStrength.toStringAsFixed(1),
+                        onChanged: (v) =>
+                            settings.update(highlightStrength: v),
+                      ),
+                    ),
+                    Text(settings.highlightStrength.toStringAsFixed(1),
+                        style: theme.textTheme.bodyMedium),
                   ],
                 ),
               ],

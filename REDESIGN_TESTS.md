@@ -68,7 +68,7 @@ spot-check Windows desktop where noted.
       sheet labels, Voice Lab entry, Telugu check moved to lab,
       YOUR LIBRARY count)
 
-## Redesign round 2 (v2 brief) — P1/P3/P6/P2/P7 banked; P4/P5 running
+## Redesign round 2 (v2 brief) — COMPLETE, ready for test pass
 - [x] P7: covers_brief.md + README (assignment, recolour, perf;
       old cover-brief.md removed)
 - [x] Rationale: nav decision + proofreading journey + 17-defect map
@@ -80,10 +80,13 @@ spot-check Windows desktop where noted.
       coverSeed/Family kind-first; compat tests)
 - [x] P3: Covers rework LANDED (20 palettes/6 families, doc motifs,
       monogram path, contrast test min 5.36)
-- [ ] P4: Shelf rework (status chips, Filter&sort, search, 96dp
-      rows, hero/carousel, FAB rules, trash+undo, select mode)
-- [ ] P5: Reader fixes (status line, fade, collapsible sheet,
-      chevrons+hint, scrubber units, tonal chips, highlight)
+- [x] P4: Shelf rework LANDED (status chips, Filter&sort sheet,
+      search, 96dp rows + monograms, hero/carousel, FAB collapse +
+      padding, trash + undo, select mode)
+- [x] P5: Reader fixes LANDED (status line + hairline, 24dp fade,
+      collapsible sheet, chevrons + hint, scrubber units + ETA,
+      tonal chips, bookmark state, 0.24x highlight, line
+      spacing/margins/intensity, reduce-motion)
 - [x] P6: Settings regroup (8 groups, Voices + Trash screens) LANDED
       (Trash list wires up now that P1 model landed — P6 TODO done
       by owner test, or follow-up to bind trashed/restore/purge)

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../books/epub.dart';
 import '../books/importer.dart';
@@ -23,7 +24,9 @@ import 'voice_lab_screen.dart';
 import 'widgets/add_sheet.dart';
 import 'widgets/app_nav.dart';
 import 'widgets/book_cover.dart';
+import 'widgets/filter_sort_sheet.dart';
 import 'widgets/kind_chip.dart';
+import 'widgets/kind_marker.dart';
 
 /// Home: what to continue, then your web novels and books, most recent first.
 class LibraryScreen extends StatefulWidget {
@@ -33,203 +36,448 @@ class LibraryScreen extends StatefulWidget {
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
+/// Local stand-ins until the model lands Book.favourite/deletedAt (plus
+/// Library.moveToTrash): in-memory favourite ids, and ids hidden during the
+/// Trash Undo window. Trash deletes only after the SnackBar closes without
+/// Undo, so nothing is ever destroyed before the user can take it back.
+final _favouriteIds = <String>{};
+final _favouritesTick = ValueNotifier<int>(0);
+final _pendingTrashIds = <String>{};
+final _trashTick = ValueNotifier<int>(0);
+
+/// Whether [book] is starred. Reads Book.favourite once that field lands;
+/// until then this in-memory set (lost on restart).
+bool isFavourite(Book book) => _favouriteIds.contains(book.id);
+
+/// Flip the star. Becomes `book.favourite = !book.favourite; library.save()`
+/// once the model field lands.
+void toggleFavourite(Book book) {
+  if (!_favouriteIds.remove(book.id)) _favouriteIds.add(book.id);
+  _favouritesTick.value++;
+}
+
+/// Hide [books] immediately, delete them only if the Undo window lapses.
+/// Becomes Library.moveToTrash + restore once that helper lands.
+Future<void> trashBooks(BuildContext context, List<Book> books) async {
+  if (books.isEmpty) return;
+  final s = AppServices.instance;
+  if (s.reader.book != null &&
+      books.any((b) => b.id == s.reader.book!.id)) {
+    await s.reader.close();
+  }
+  final ids = {for (final b in books) b.id};
+  _pendingTrashIds.addAll(ids);
+  _trashTick.value++;
+  if (!context.mounted) {
+    await _deleteTrash(ids);
+    return;
+  }
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  final reason = await messenger
+      .showSnackBar(
+        SnackBar(
+          content: Text(books.length == 1
+              ? 'Moved "${books.first.title}" to Trash'
+              : 'Moved ${books.length} books to Trash'),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(label: 'Undo', onPressed: () {}),
+        ),
+      )
+      .closed;
+  if (reason == SnackBarClosedReason.action) {
+    _pendingTrashIds.removeAll(ids);
+    _trashTick.value++;
+  } else {
+    await _deleteTrash(ids);
+  }
+}
+
+Future<void> _deleteTrash(Set<String> ids) async {
+  final s = AppServices.instance;
+  _pendingTrashIds.removeAll(ids);
+  for (final id in ids) {
+    final book = s.library.byId(id);
+    if (book != null) await s.library.remove(book);
+  }
+  _trashTick.value++;
+}
+
 class _LibraryScreenState extends State<LibraryScreen> {
   /// Shelf filter: a kind name, 'telugu' for Telugu-language books, or
   /// null for everything.
   String? _kind;
+
+  /// Reading-status filter: 'listening', 'to-listen', 'finished', 'all' or
+  /// 'favourites'.
+  String _status = 'all';
+
+  /// In-memory title search.
+  String _query = '';
+  final _searchController = TextEditingController();
+
   bool _grid = false;
+
+  /// FAB is extended while still, icon-only while scrolling down.
+  bool _fabExtended = true;
+
+  /// Multi-select (grid long-press): book ids.
+  final Set<String> _selected = {};
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = AppServices.instance;
+    final selecting = _selected.isNotEmpty;
     return AppNav(
       selectedIndex: 0,
-      appBar: AppBar(
-        title: const Text('Audiobook'),
-        actions: [
-          IconButton(
-            tooltip: 'Voice Lab',
-            icon: const Icon(Icons.graphic_eq),
-            onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const VoiceLabScreen())),
-          ),
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const SettingsScreen())),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showAddSheet(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Add'),
-      ),
-      body: ListenableBuilder(
-        listenable:
-            Listenable.merge([s.library, s.reader, s.settings]),
+      appBar: selecting
+          ? AppBar(
+              leading: IconButton(
+                tooltip: 'Clear selection',
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(_selected.clear),
+              ),
+              title: Text('${_selected.length} selected'),
+              actions: [
+                IconButton(
+                  tooltip: 'Favourite',
+                  icon: const Icon(Icons.favorite_border),
+                  onPressed: () {
+                    final books = [
+                      for (final b in s.library.books)
+                        if (_selected.contains(b.id)) b,
+                    ];
+                    // Star all unless all are already starred.
+                    final allFav =
+                        books.isNotEmpty && books.every(isFavourite);
+                    for (final b in books) {
+                      if (isFavourite(b) == allFav) toggleFavourite(b);
+                    }
+                    setState(_selected.clear);
+                  },
+                ),
+                IconButton(
+                  tooltip: 'Move to Trash',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () {
+                    final books = [
+                      for (final b in s.library.books)
+                        if (_selected.contains(b.id)) b,
+                    ];
+                    setState(_selected.clear);
+                    trashBooks(context, books);
+                  },
+                ),
+              ],
+            )
+          : AppBar(
+              title: const Text('Audiobook'),
+              actions: [
+                IconButton(
+                  tooltip: 'Voice Lab',
+                  icon: const Icon(Icons.graphic_eq),
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const VoiceLabScreen())),
+                ),
+                IconButton(
+                  tooltip: 'Settings',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const SettingsScreen())),
+                ),
+              ],
+            ),
+      floatingActionButton: ListenableBuilder(
+        listenable: s.reader,
         builder: (context, _) {
-          final books = s.library.books;
-          final visible = switch (_kind) {
-            null => books,
-            'telugu' => books.where((b) => b.telugu).toList(),
-            _ => books.where((b) => b.kind.name == _kind).toList(),
-          };
-          return Column(
-            children: [
-              if (books.isNotEmpty)
-                _ShelfToolbar(
-                  filter: _kind,
-                  onFilter: () => _showFilterSheet(context),
-                  grid: _grid,
-                  onToggleView: () => setState(() => _grid = !_grid),
-                ),
-              Expanded(
-                child: CustomScrollView(
-                  slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, _grid ? 0 : 104),
-                sliver: SliverList.list(children: [
-                  VoiceCard(voice: s.voice),
-                  if (books.isNotEmpty) const BackgroundPlayCard(),
-                  if (books.isEmpty)
-                    // First run shows the 3-step onboarding; afterwards the
-                    // regular empty shelf stays (also for users who skipped
-                    // without adding anything).
-                    s.settings.onboarded
-                        ? const _EmptyLibrary()
-                        : const OnboardingScreen()
-                  else ...[
-                    _ContinueCard(book: books.first),
-                    if (!_grid) ...[
-                      _SectionLabel('Your library · ${visible.length}'),
-                      if (visible.isEmpty)
-                        const _NothingHere()
-                      else
-                        for (final book in visible) _BookTile(book: book),
-                    ],
-                  ],
-                ]),
-              ),
-              if (_grid && books.isNotEmpty)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
-                  sliver: visible.isEmpty
-                      ? const SliverToBoxAdapter(child: _NothingHere())
-                      : SliverGrid(
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                            childAspectRatio: 0.667,
-                          ),
-                          delegate: SliverChildBuilderDelegate(
-                            (c, i) => _GridTile(book: visible[i]),
-                            childCount: visible.length,
-                          ),
-                        ),
-                ),
-                  ],
-                ),
-              ),
-            ],
+          // Scaffold already lifts the FAB above the nav bar + mini-player,
+          // so only the breathing-room token is added here (see ShelfInsets).
+          return Padding(
+            padding: EdgeInsets.only(bottom: ShelfInsets.breathingRoom),
+            child: _fabExtended
+                ? FloatingActionButton.extended(
+                    onPressed: () => showAddSheet(context),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add'),
+                  )
+                : FloatingActionButton(
+                    tooltip: 'Add',
+                    onPressed: () => showAddSheet(context),
+                    child: const Icon(Icons.add),
+                  ),
           );
         },
       ),
-    );
-  }
-
-  void _showFilterSheet(BuildContext context) {
-    const kinds = ['web', 'epub', 'pdf', 'photos'];
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child:
-                  Text('Show', style: Theme.of(context).textTheme.titleLarge),
-            ),
-            RadioListTile<String?>(
-              title: const Text('All books'),
-              value: null,
-              groupValue: _kind,
-              onChanged: (v) {
-                setState(() => _kind = v);
-                Navigator.pop(c);
-              },
-            ),
-            for (final k in kinds)
-              RadioListTile<String?>(
-                title: Text(kindLabel(k)),
-                secondary: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                      color: kindColor(k), shape: BoxShape.circle),
+      body: NotificationListener<UserScrollNotification>(
+        onNotification: (n) {
+          final extended = n.direction != ScrollDirection.reverse;
+          if (extended != _fabExtended) {
+            setState(() => _fabExtended = extended);
+          }
+          return false;
+        },
+        child: ListenableBuilder(
+          listenable: Listenable.merge(
+              [s.library, s.reader, s.settings, _favouritesTick, _trashTick]),
+          builder: (context, _) {
+            final books = s.library.books;
+            final sort = s.settings.shelfSort;
+            final shelf = [
+              for (final b in books)
+                if (!_pendingTrashIds.contains(b.id)) b,
+            ];
+            final visible = _filterSort(shelf, sort);
+            final hasMini = s.reader.book != null;
+            final bottomPad = ShelfInsets.bottom(
+              miniPlayer: hasMini,
+              fab: true,
+              systemBottom: MediaQuery.of(context).padding.bottom,
+            );
+            return Column(
+              children: [
+                if (books.isNotEmpty) ...[
+                  _ShelfToolbar(
+                    searchController: _searchController,
+                    onQuery: (q) => setState(() => _query = q),
+                    onFilterSort: () => showFilterSortSheet(
+                      context: context,
+                      kind: _kind,
+                      onKindChanged: (k) => setState(() => _kind = k),
+                      sort: sort,
+                      onSortChanged: (v) =>
+                          AppServices.instance.settings.update(shelfSort: v),
+                    ),
+                    grid: _grid,
+                    onToggleView: () => setState(() => _grid = !_grid),
+                  ),
+                  _StatusChips(
+                    status: _status,
+                    onStatus: (v) => setState(() => _status = v),
+                  ),
+                ],
+                Expanded(
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding:
+                            EdgeInsets.fromLTRB(16, 0, 16, _grid ? 0 : bottomPad),
+                        sliver: SliverList.list(children: [
+                          VoiceCard(voice: s.voice),
+                          if (books.isNotEmpty) const BackgroundPlayCard(),
+                          if (books.isEmpty)
+                            // First run shows the 3-step onboarding; afterwards the
+                            // regular empty shelf stays (also for users who skipped
+                            // without adding anything).
+                            s.settings.onboarded
+                                ? const _EmptyLibrary()
+                                : const OnboardingScreen()
+                          else if (shelf.isEmpty)
+                            const _NothingHere()
+                          else ...[
+                            _continueSection(shelf),
+                            if (!_grid) ...[
+                              _SectionLabel(
+                                  'Your library · ${visible.length}'),
+                              if (visible.isEmpty)
+                                const _NothingHere()
+                              else
+                                for (final book in visible)
+                                  _BookTile(
+                                    book: book,
+                                    selected:
+                                        _selected.contains(book.id),
+                                    onTap: () {
+                                      if (selecting) {
+                                        setState(() {
+                                          if (!_selected.remove(book.id)) {
+                                            _selected.add(book.id);
+                                          }
+                                        });
+                                      } else {
+                                        _openBook(context, book);
+                                      }
+                                    },
+                                    onLongPress: () => setState(
+                                        () => _selected.add(book.id)),
+                                  ),
+                            ],
+                          ],
+                        ]),
+                      ),
+                      if (books.isNotEmpty &&
+                          shelf.isNotEmpty &&
+                          _grid)
+                        SliverPadding(
+                          padding:
+                              EdgeInsets.fromLTRB(16, 8, 16, bottomPad),
+                          sliver: visible.isEmpty
+                              ? const SliverToBoxAdapter(
+                                  child: _NothingHere())
+                              : SliverGrid(
+                                  gridDelegate:
+                                      const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    childAspectRatio: 0.6,
+                                  ),
+                                  delegate: SliverChildBuilderDelegate(
+                                    (c, i) => _GridTile(
+                                      book: visible[i],
+                                      selected: _selected
+                                          .contains(visible[i].id),
+                                      onTap: () {
+                                        final book = visible[i];
+                                        if (selecting) {
+                                          setState(() {
+                                            if (!_selected
+                                                .remove(book.id)) {
+                                              _selected.add(book.id);
+                                            }
+                                          });
+                                        } else {
+                                          _openBook(context, book);
+                                        }
+                                      },
+                                      onLongPress: () => setState(() =>
+                                          _selected.add(visible[i].id)),
+                                    ),
+                                    childCount: visible.length,
+                                  ),
+                                ),
+                        ),
+                    ],
+                  ),
                 ),
-                value: k,
-                groupValue: _kind,
-                onChanged: (v) {
-                  setState(() => _kind = v);
-                  Navigator.pop(c);
-                },
-              ),
-            RadioListTile<String?>(
-              title: const Text('Telugu'),
-              secondary: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                    // 'telugu' is not a kind, so this is the fallback
-                    // purple from kindColor.
-                    color: kindColor('telugu'),
-                    shape: BoxShape.circle),
-              ),
-              value: 'telugu',
-              groupValue: _kind,
-              onChanged: (v) {
-                setState(() => _kind = v);
-                Navigator.pop(c);
-              },
-            ),
-            const SizedBox(height: 16),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
   }
+
+  /// Applies status + kind/Telugu + title-search filters, then the persisted
+  /// shelf sort. Recent keeps library order (updatedAt desc).
+  List<Book> _filterSort(List<Book> shelf, String sort) {
+    Iterable<Book> v = shelf.where((b) {
+      switch (_status) {
+        case 'listening':
+          return _shelfStatus(b) == 'listening';
+        case 'to-listen':
+          return _shelfStatus(b) == 'to-listen';
+        case 'finished':
+          return _shelfStatus(b) == 'finished';
+        case 'favourites':
+          return isFavourite(b);
+        default:
+          return true;
+      }
+    });
+    v = switch (_kind) {
+      null => v,
+      'telugu' => v.where((b) => b.telugu),
+      _ => v.where((b) => b.kind.name == _kind),
+    };
+    final q = _query.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      v = v.where((b) => b.title.toLowerCase().contains(q));
+    }
+    final out = v.toList();
+    switch (sort) {
+      case 'title':
+        out.sort((a, b) =>
+            a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      case 'progress':
+        // Unknown length (web, still growing) sorts last.
+        out.sort((a, b) =>
+            (_bookProgress(b) ?? -1).compareTo(_bookProgress(a) ?? -1));
+      default:
+        break;
+    }
+    return out;
+  }
+
+  /// Hero when nothing is active; otherwise a carousel of in-progress books.
+  Widget _continueSection(List<Book> shelf) {
+    final active = AppServices.instance.reader.book;
+    if (active == null) {
+      return _ContinueCard(book: shelf.first);
+    }
+    final inProgress =
+        shelf.where((b) => _shelfStatus(b) == 'listening').take(5).toList();
+    final carousel = inProgress.isNotEmpty
+        ? inProgress
+        : [
+            if (AppServices.instance.library.byId(active.id) != null) active,
+          ];
+    if (carousel.isEmpty) return _ContinueCard(book: shelf.first);
+    return _ContinueCarousel(books: carousel);
+  }
 }
 
-/// Label for the shelf filter button: kind names use their kind label,
-// 'telugu' is a language filter rather than a kind.
-String shelfFilterLabel(String? filter) {
-  if (filter == null) return 'All books';
-  if (filter == 'telugu') return 'Telugu';
-  return kindLabel(filter);
+/// Single-select status chips: Listening / To listen / Finished / All
+/// (+ Favourites). Combines with the kind/Telugu filter, not against it.
+class _StatusChips extends StatelessWidget {
+  final String status;
+  final ValueChanged<String> onStatus;
+
+  const _StatusChips({required this.status, required this.onStatus});
+
+  @override
+  Widget build(BuildContext context) {
+    const options = [
+      ('listening', 'Listening'),
+      ('to-listen', 'To listen'),
+      ('finished', 'Finished'),
+      ('all', 'All'),
+      ('favourites', 'Favourites'),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Row(
+        children: [
+          for (final (value, label) in options)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilterChip(
+                label: Text(label),
+                selected: status == value,
+                showCheckmark: false,
+                onSelected: (_) => onStatus(value),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-/// Fixed toolbar under the app bar: filter on the left, view toggle on
-/// the right. It never scrolls away with the shelf.
+/// Fixed toolbar: title search on the left, one "Filter & sort" icon button
+/// (tooltip, opens the sheet) and the grid/list toggle. It never scrolls
+/// away with the shelf.
 class _ShelfToolbar extends StatelessWidget {
-  final String? filter;
-  final VoidCallback onFilter;
+  final TextEditingController searchController;
+  final ValueChanged<String> onQuery;
+  final VoidCallback onFilterSort;
   final bool grid;
   final VoidCallback onToggleView;
 
   const _ShelfToolbar({
-    required this.filter,
-    required this.onFilter,
+    required this.searchController,
+    required this.onQuery,
+    required this.onFilterSort,
     required this.grid,
     required this.onToggleView,
   });
@@ -240,12 +488,27 @@ class _ShelfToolbar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
       child: Row(
         children: [
-          TextButton.icon(
-            onPressed: onFilter,
-            icon: const Icon(Icons.filter_list),
-            label: Text(shelfFilterLabel(filter)),
+          Expanded(
+            child: TextField(
+              controller: searchController,
+              onChanged: onQuery,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search titles',
+                border: OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.all(Radius.circular(AppRadius.field)),
+                ),
+                contentPadding: EdgeInsets.symmetric(vertical: 8),
+              ),
+            ),
           ),
-          const Spacer(),
+          IconButton(
+            tooltip: 'Filter & sort',
+            icon: const Icon(Icons.filter_list),
+            onPressed: onFilterSort,
+          ),
           IconButton(
             tooltip: grid ? 'List view' : 'Grid view',
             icon: Icon(grid ? Icons.view_list : Icons.grid_view),
@@ -265,7 +528,7 @@ class _NothingHere extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 32),
       child: Center(
-        child: Text('No books of this kind yet.',
+        child: Text('Nothing matches these filters.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ),
@@ -273,117 +536,135 @@ class _NothingHere extends StatelessWidget {
   }
 }
 
+/// Grid tile: cover art with no overlay menu, then a caption strip below
+/// (progress + kebab). Long-press enters multi-select.
 class _GridTile extends StatelessWidget {
   final Book book;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
-  const _GridTile({required this.book});
-
-  static IconData _kindIcon(String kind) {
-    switch (kind) {
-      case 'web':
-        return Icons.language;
-      case 'epub':
-        return Icons.menu_book_outlined;
-      case 'pdf':
-        return Icons.picture_as_pdf_outlined;
-      case 'photos':
-        return Icons.photo_outlined;
-      default:
-        return Icons.book_outlined;
-    }
-  }
+  const _GridTile({
+    required this.book,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final progress = _bookProgress(book);
-    // Paperback 2:3 tile. The title lives in the cover art; the only
-    // overlays are the corner menu and the progress edge line.
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
-      shape: const RoundedRectangleBorder(),
+      shape: RoundedRectangleBorder(
+        side: selected
+            ? BorderSide(color: scheme.primary, width: 2)
+            : BorderSide.none,
+      ),
       child: InkWell(
-        onTap: () => _openBook(context, book),
+        onTap: onTap,
+        onLongPress: onLongPress,
         child: LayoutBuilder(
           builder: (c, constraints) {
             final w = constraints.maxWidth;
             final file = AppServices.instance.library.coverFile(book);
-            return SizedBox(
-              width: w,
-              height: w * 1.5,
-              child: Stack(
-                children: [
-                  BookCover(
-                      title: book.title,
-                      kind: book.kind.name,
-                      width: w,
-                      radius: 0,
-                      coverFile: file),
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: PopupMenuButton<String>(
-                      icon: const Icon(Icons.more_vert,
-                          size: 20, color: Colors.grey),
-                      tooltip: 'Book options',
-                      padding: EdgeInsets.zero,
-                      onSelected: (action) =>
-                          handleBookAction(context, book, action),
-                      itemBuilder: (_) => bookMenuItems(book),
-                    ),
-                  ),
-                  // Title bar: always on unless titles are hidden in
-                  // Settings. It carries the name when a first-page cover
-                  // is used (the page art has no clean title of its own).
-                  if (AppServices.instance.settings.coverTitles)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: progress == null ? 0 : 3,
-                      child: Container(
-                        color: Colors.black.withValues(alpha: 0.8),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 6),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(book.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      height: 1.2)),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      BookCover(
+                          title: book.title,
+                          kind: book.kind.name,
+                          width: w,
+                          radius: 0,
+                          coverFile: file),
+                      // Title bar: always on unless titles are hidden in
+                      // Settings. It carries the name when a first-page cover
+                      // is used (the page art has no clean title of its own).
+                      if (AppServices.instance.settings.coverTitles)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            color: Colors.black.withValues(alpha: 0.8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 6),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(book.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 13,
+                                          height: 1.2)),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(KindMarker.iconFor(book.kind.name),
+                                    size: 16,
+                                    color: Colors.white
+                                        .withValues(alpha: 0.85)),
+                              ],
                             ),
-                            const SizedBox(width: 6),
-                            Icon(_kindIcon(book.kind.name),
-                                size: 16,
-                                color: Colors.white
-                                    .withValues(alpha: 0.85)),
-                          ],
+                          ),
+                        ),
+                      if (selected)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Icon(Icons.check_circle,
+                              color: scheme.primary),
+                        ),
+                      if (isFavourite(book))
+                        const Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Icon(Icons.favorite,
+                              size: 20, color: Colors.white),
+                        ),
+                    ],
+                  ),
+                ),
+                // Caption strip below the art: progress + kebab, never an
+                // overlay menu on the art itself.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: progress == null
+                            ? const SizedBox(height: 3)
+                            : SizedBox(
+                                height: 3,
+                                child: LinearProgressIndicator(
+                                  value: progress,
+                                  backgroundColor: scheme.outlineVariant,
+                                ),
+                              ),
+                      ),
+                      SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: PopupMenuButton<String>(
+                          iconSize: 20,
+                          padding: EdgeInsets.zero,
+                          tooltip: 'Book options',
+                          onSelected: (action) =>
+                              handleBookAction(context, book, action),
+                          itemBuilder: (_) => bookMenuItems(book),
                         ),
                       ),
-                    ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: SizedBox(
-                      height: 3,
-                      child: progress == null
-                          ? const SizedBox.shrink()
-                          : LinearProgressIndicator(
-                              value: progress,
-                              backgroundColor:
-                                  Colors.white.withValues(alpha: 0.25),
-                              valueColor:
-                                  const AlwaysStoppedAnimation<Color>(
-                                      Color(0xFF1E40AF)),
-                            ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             );
           },
         ),
@@ -506,6 +787,63 @@ double? _bookProgress(Book book) {
   return ((book.chapterIndex + inChapter) / n).clamp(0.0, 1.0);
 }
 
+/// Reading status derived from position only (no model fields): a finished
+/// book is at 1.0, a started one is being listened to, the rest wait.
+String _shelfStatus(Book book) {
+  final p = _bookProgress(book);
+  if (p != null && p == 1.0) return 'finished';
+  final started = book.chapterIndex > 0 ||
+      book.sentenceIndex > 0 ||
+      book.marks.isNotEmpty ||
+      (p != null && p > 0);
+  if (started) return 'listening';
+  return 'to-listen';
+}
+
+/// Generic chapter titles ("Chapter 3", "Ch 12", bare numbers): matched so
+/// they can be replaced by the position label instead of shown next to it.
+final _genericChapterTitle = RegExp(
+    r'^(chapter|ch\.?|episode|ep\.?|part|prologue|epilogue|vol(ume)?\.?)\b|^\d+[.:]',
+    caseSensitive: false);
+
+bool _isGenericTitle(String title) =>
+    title.trim().isEmpty ||
+    _genericChapterTitle.hasMatch(title.trim());
+
+/// 'Part X of Y' (index+1 of count), 'N parts' for photo books, or
+/// 'ongoing' for web books whose total is still unknown.
+String _positionLabel(Book book) {
+  final n = book.chapters.length;
+  if (book.kind == BookKind.photos) {
+    return '$n ${n == 1 ? 'part' : 'parts'}';
+  }
+  if (book.kind == BookKind.web && !Library.isSplitPage(book)) {
+    return 'ongoing';
+  }
+  if (n == 0) return 'ongoing';
+  return 'Part ${book.chapterIndex + 1} of $n';
+}
+
+/// Where you are: the real chapter title when it says something, otherwise
+/// the position label. Never two "Chapter" labels together.
+String _whereLabel(Book book) {
+  final ch = book.currentChapter;
+  if (ch != null && !_isGenericTitle(ch.title)) return ch.title;
+  return _positionLabel(book);
+}
+
+/// Row meta line: KIND · N chapters · Part X of Y (photos: 'N parts';
+/// web with unknown total: 'ongoing').
+String _metaLine(Book book) {
+  final n = book.chapters.length;
+  final kind = kindLabel(book.kind.name).toUpperCase();
+  if (book.kind == BookKind.photos) {
+    return '$kind · $n ${n == 1 ? 'part' : 'parts'}';
+  }
+  final count = '$n ${n == 1 ? 'chapter' : 'chapters'}';
+  return '$kind · $count · ${_positionLabel(book)}';
+}
+
 class _EmptyLibrary extends StatelessWidget {
   const _EmptyLibrary();
 
@@ -581,7 +919,9 @@ class _EmptyLibrary extends StatelessWidget {
   }
 }
 
-/// The most recent book, big, with a way straight back into it.
+/// The most recent book, big, with a way straight back into it. Shown only
+/// when nothing is active; while something plays, the carousel below takes
+/// over so the hero never duplicates the mini-player.
 class _ContinueCard extends StatelessWidget {
   final Book book;
 
@@ -591,7 +931,6 @@ class _ContinueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppServices.instance;
     final colors = coverColors(book.title);
-    final chapter = book.currentChapter;
     final progress = _bookProgress(book);
     final playing = s.reader.book?.id == book.id && s.reader.isRunning;
     const onColor = Colors.white;
@@ -642,8 +981,7 @@ class _ContinueCard extends StatelessWidget {
                               size: 20, height: 1.2)),
                       const SizedBox(height: 4),
                       Text(
-                        'Chapter ${book.chapterIndex + 1}'
-                        '${chapter == null ? '' : ' · ${chapter.title}'}',
+                        _whereLabel(book),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: onColor.withValues(alpha: 0.85)),
@@ -680,72 +1018,90 @@ class _ContinueCard extends StatelessWidget {
   }
 }
 
-class _BookTile extends StatelessWidget {
+/// While something is active: a horizontal carousel (max 5) of in-progress
+/// books with mini Continue cards (cover, title, position, Resume).
+class _ContinueCarousel extends StatelessWidget {
+  final List<Book> books;
+
+  const _ContinueCarousel({required this.books});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionLabel('Continue · ${books.length}'),
+        SizedBox(
+          height: 132,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: books.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (c, i) => _MiniContinueCard(book: books[i]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MiniContinueCard extends StatelessWidget {
   final Book book;
 
-  const _BookTile({required this.book});
+  const _MiniContinueCard({required this.book});
 
   @override
   Widget build(BuildContext context) {
     final s = AppServices.instance;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final playing = s.reader.book?.id == book.id && s.reader.isRunning;
-    final chapter = book.currentChapter;
-    final progress = _bookProgress(book);
-    return Card(
-      child: InkWell(
-        onTap: () => _openBook(context, book),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-          child: Row(
-            children: [
-              BookCover(
-                  title: book.title,
-                  kind: book.kind.name,
-                  width: 52,
-                  coverFile: s.library.coverFile(book)),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(book.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Chapter ${book.chapterIndex + 1}'
-                      '${chapter == null ? '' : ' · ${chapter.title}'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(children: [
-                      if (playing) ...[
-                        Icon(Icons.graphic_eq,
-                            size: 16, color: scheme.primary),
-                        const SizedBox(width: 6),
-                      ],
-                      KindChip(book.kind.name),
-                    ]),
-                    if (progress != null) ...[
-                      const SizedBox(height: 8),
-                      LinearProgressIndicator(
-                          value: progress, minHeight: 4),
+    return SizedBox(
+      width: 264,
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: InkWell(
+          onTap: () => _openBook(context, book),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                BookCover(
+                    title: book.title,
+                    kind: book.kind.name,
+                    width: 56,
+                    showTitle: false,
+                    coverFile: s.library.coverFile(book)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(book.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall),
+                      const SizedBox(height: 2),
+                      Text(_positionLabel(book),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant)),
+                      const SizedBox(height: 4),
+                      TextButton.icon(
+                        onPressed: () => openReader(context, book),
+                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                        label: const Text('Resume'),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(48, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              PopupMenuButton<String>(
-                onSelected: (action) =>
-                    handleBookAction(context, book, action),
-                itemBuilder: (_) => bookMenuItems(book),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -753,20 +1109,136 @@ class _BookTile extends StatelessWidget {
   }
 }
 
-/// Per-book options: rename, drop a custom cover, remove. Shared by the
-/// list tile and the grid tile's top-corner menu.
+class _BookTile extends StatelessWidget {
+  final Book book;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  const _BookTile({
+    required this.book,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppServices.instance;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final playing = s.reader.book?.id == book.id && s.reader.isRunning;
+    final progress = _bookProgress(book);
+    return Card(
+      shape: selected
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              side: BorderSide(color: scheme.primary, width: 2),
+            )
+          : null,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 0, 12),
+              child: Row(
+                children: [
+                  if (selected)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child:
+                          Icon(Icons.check_circle, color: scheme.primary),
+                    ),
+                  BookCover(
+                      title: book.title,
+                      kind: book.kind.name,
+                      width: 56,
+                      showTitle: false,
+                      coverFile: s.library.coverFile(book)),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(book.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 2),
+                        Text(
+                          _metaLine(book),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          if (playing) ...[
+                            Icon(Icons.graphic_eq,
+                                size: 16, color: scheme.primary),
+                            const SizedBox(width: 6),
+                          ],
+                          if (isFavourite(book)) ...[
+                            Icon(Icons.favorite,
+                                size: 16, color: scheme.primary),
+                            const SizedBox(width: 6),
+                          ],
+                          KindMarker(book.kind.name),
+                        ]),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      onSelected: (action) =>
+                          handleBookAction(context, book, action),
+                      itemBuilder: (_) => bookMenuItems(book),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // 3 dp progress bar along the row's bottom edge.
+            if (progress != null)
+              SizedBox(
+                height: 3,
+                child: LinearProgressIndicator(
+                    value: progress, minHeight: 3),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Per-book options: favourite, rename, drop a custom cover, trash. Shared
+/// by the list tile, the grid caption strip and the book index screen's
+/// overflow menu (same signature as before, so existing call sites hold).
 List<PopupMenuEntry<String>> bookMenuItems(Book book) => [
+      PopupMenuItem(
+          value: 'favourite',
+          child:
+              Text(isFavourite(book) ? 'Remove from Favourites' : 'Favourite')),
       const PopupMenuItem(value: 'rename', child: Text('Rename')),
       if (AppServices.instance.library.coverFile(book) != null)
         const PopupMenuItem(
             value: 'cover-generated', child: Text('Use generated cover')),
-      const PopupMenuItem(value: 'delete', child: Text('Remove')),
+      const PopupMenuItem(value: 'trash', child: Text('Move to Trash')),
     ];
 
 Future<void> handleBookAction(
     BuildContext context, Book book, String action) async {
   final s = AppServices.instance;
-  if (action == 'rename') {
+  if (action == 'favourite') {
+    toggleFavourite(book);
+  } else if (action == 'rename') {
     final name = await askBookName(context, book.title);
     if (name != null && name.trim().isNotEmpty) {
       book.title = name.trim();
@@ -774,27 +1246,8 @@ Future<void> handleBookAction(
     }
   } else if (action == 'cover-generated') {
     await s.library.clearCover(book);
-  } else if (action == 'delete' && context.mounted) {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Remove “${book.title}”?'),
-        content: const Text('Its saved chapters and audio are deleted. You '
-            'can add it again from any chapter link.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Remove')),
-        ],
-      ),
-    );
-    if (ok == true) {
-      if (s.reader.book?.id == book.id) await s.reader.close();
-      await s.library.remove(book);
-    }
+  } else if (action == 'trash') {
+    await trashBooks(context, [book]);
   }
 }
 
