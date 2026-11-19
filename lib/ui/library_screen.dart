@@ -113,7 +113,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             crossAxisCount: 2,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
-                            childAspectRatio: 0.50,
+                            childAspectRatio: 1.0,
                           ),
                           delegate: SliverChildBuilderDelegate(
                             (c, i) => _GridTile(book: visible[i]),
@@ -207,49 +207,95 @@ class _GridTile extends StatelessWidget {
 
   const _GridTile({required this.book});
 
+  static IconData _kindIcon(String kind) {
+    switch (kind) {
+      case 'web':
+        return Icons.language;
+      case 'epub':
+        return Icons.menu_book_outlined;
+      case 'pdf':
+        return Icons.picture_as_pdf_outlined;
+      case 'photos':
+        return Icons.photo_outlined;
+      default:
+        return Icons.book_outlined;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final progress = _bookProgress(book);
-    // Sharp square card, full-bleed cover, tight text block.
+    // Sharp square tile: square art, title riding on an 80% black bar
+    // overlapping the bottom, progress as a thin line on the bottom edge.
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
       shape: const RoundedRectangleBorder(),
       child: InkWell(
         onTap: () => _openBook(context, book),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (c, constraints) => BookCover(
-                  title: book.title,
-                  kind: book.kind.name,
-                  width: constraints.maxWidth,
-                  radius: 0,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: LayoutBuilder(
+          builder: (c, constraints) {
+            final w = constraints.maxWidth;
+            return SizedBox(
+              width: w,
+              height: w,
+              child: Stack(
                 children: [
-                  Text(book.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 4),
-                  KindChip(book.kind.name),
-                  if (progress != null) ...[
-                    const SizedBox(height: 6),
-                    LinearProgressIndicator(value: progress, minHeight: 3),
-                  ],
+                  BookCover(
+                      title: book.title,
+                      kind: book.kind.name,
+                      width: w,
+                      aspect: 1,
+                      radius: 0),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: progress == null ? 0 : 3,
+                    child: Container(
+                      color: Colors.black.withValues(alpha: 0.8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(book.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    height: 1.2)),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(_kindIcon(book.kind.name),
+                              size: 16,
+                              color:
+                                  Colors.white.withValues(alpha: 0.85)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: SizedBox(
+                      height: 3,
+                      child: progress == null
+                          ? const SizedBox.shrink()
+                          : LinearProgressIndicator(
+                              value: progress,
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.25),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                  Theme.of(context).colorScheme.primary),
+                            ),
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

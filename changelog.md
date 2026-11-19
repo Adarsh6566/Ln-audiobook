@@ -5,6 +5,14 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Square overlay grid tiles (user to verify on device)
+- Grid tiles are square now: 1:1 cover (`aspect` param on `BookCover`),
+  title on an 80% black bar overlapping the bottom, kind icon at its
+  right, completion as a 3 dp accent line on the bottom edge only.
+  Tiles without a known length sit flush (no reserved gap).
+- `dart analyze` on touched files: 0 errors, 0 warnings.
+- Hot reload should be enough.
+
 ### 2026-11-20 — Shelf: toggle in chip row, sleek square grid (user to verify on device)
 - Grid/list toggle moved off the app bar into the scrollable filter
   row (sits after the kind chips).

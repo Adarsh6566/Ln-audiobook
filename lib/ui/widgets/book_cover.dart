@@ -90,17 +90,22 @@ class BookCover extends StatelessWidget {
   /// Corner radius. Square (0) for dense grids, rounded for hero spots.
   final double radius;
 
+  /// Height as a multiple of width. 1.5 is the 2:3 book ratio; grids can
+  /// go squarer.
+  final double aspect;
+
   const BookCover(
       {super.key,
       required this.title,
       this.kind = 'web',
       this.width = 56,
-      this.radius = AppRadius.cover});
+      this.radius = AppRadius.cover,
+      this.aspect = 1.5});
 
   @override
   Widget build(BuildContext context) {
     final palette = coverPaletteFor(title);
-    final height = width * 1.5;
+    final height = width * aspect;
     return Container(
       width: width,
       height: height,
