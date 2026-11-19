@@ -1,0 +1,80 @@
+# AGENTS.md
+
+Guide for developers and AI agents working on this repo. Product scope is in `PRODUCT.md`; status and open work is in `HANDOFF.md`. The old `README.md` is the Flutter template stub, and `docs/photos-and-book-search-plan.md` is the design/status note for photo import and Find a book.
+
+## Stack
+- Flutter, Dart SDK `^3.13.4`, Material, `flutter_lints` (`analysis_options.yaml` excludes `build/`, `android/`, `windows/`).
+- TTS: `sherpa_onnx` (Piper / Supertonic / Kokoro / Kitten models) run in a background isolate.
+- Playback: `just_audio` + `just_audio_background` (Android foreground service) + `audio_session`; on Windows `just_audio_media_kit` / `media_kit_libs_windows_audio`.
+- Content: `html`, `xml`, `archive` (EPUB/zip), `syncfusion_flutter_pdf` (PDF), `google_mlkit_text_recognition` (OCR), `image_picker`, `file_picker`, `flutter_inappwebview` **pinned to 6.2.0-beta.3**, `http`, `flutter_secure_storage`.
+- Android: Kotlin, AGP 9.1.0, Kotlin 2.4.0, Java 17, `android.newDsl=false`, `android.builtInKotlin=false`. Windows: stock Flutter runner.
+- No state-management package: `ChangeNotifier` + a global singleton.
+
+## Commands (PowerShell, repo root)
+```powershell
+flutter pub get
+flutter analyze                      # clean as of this documentation pass
+flutter test                         # unit tests; 164 passed, 12 skipped
+flutter run -d windows               # fastest dev loop
+flutter run -d <android-device>
+flutter build apk --release          # arm64 only; debug-signed
+flutter test integration_test/ui_smoke_test.dart -d windows
+flutter test integration_test/find_book_smoke_test.dart -d windows   # hits the real network
+flutter test integration_test/windows_smoke_test.dart -d windows     # optional NOVEL_PDF env var
+```
+Android builds need `android/local.properties` (`flutter.sdk`, `sdk.dir`); it is machine-local. Windows needs Visual Studio C++ tooling (standard Flutter requirement; not verified in this pass beyond the tests above).
+
+Gated tests: `AUDITION=1` enables `voice_audition_test.dart` and `exclamation_audition_test.dart`; `tts_engine_test.dart` needs unpacked voices in `VOICE_TEST_DIR` (default `C:/Users/DELL/dev/test-assets`) and is skipped otherwise. `voice_audition_test.dart` mentions `tool/pitch_report.py`, which is **not in the repo**.
+
+## Architecture
+`lib/main.dart` initialises audio per platform, calls `AppServices.init()`, runs `AudiobookApp` (`lib/app.dart`). `AppServices` (`lib/services/app_services.dart`) is the composition root and global (`AppServices.instance`): `Settings`, `VoiceService`, `Library`, `RecipeStore`, `PageFetcher`, the single `AudioPlayer`, `ReaderController`, `PlaybackLog`. Screens read it directly; keep logic out of it.
+
+Reading pipeline:
+`Library`/`Book` → `ChapterSource.load` (disk cache, else download + extract for web books) → `LoadedChapter.build` (`reader/utterances.dart`: paragraphs → sentences → speech units with pauses, via `text/`) → `ReaderController._produce` synthesises each utterance with `TtsEngine`, normalises loudness, writes a WAV (`library/audio/<book>/ch_N/s_00000.wav`), appends it to the player playlist → player index events update the saved position.
+
+### Folder map
+| Path | Responsibility |
+|---|---|
+| `lib/reader/reader_controller.dart` | The core: producer loop, look-ahead, retry/backoff, idle release, position tracking, status. Most behaviour lives here. |
+| `lib/reader/audio_out.dart` | `AudioOut` interface + `JustAudioOut`. Tests use a fake. |
+| `lib/reader/chapter_source.dart` | `WebChapterSource`: cache → fetch → browser fallback → extract; follows "next" links; handles `#part-N` fragments. |
+| `lib/reader/utterances.dart` | Utterance/pause model. Changing it invalidates cached audio (see below). |
+| `lib/library/library.dart` | `Book`, `ChapterRef`, `BookKind {web, epub, pdf, photos}`, `Library` (JSON shelf, chapter cache, audio files, `audioFormat`). |
+| `lib/tts/` | `voice_catalog.dart` (voices), `voice_pack.dart` (download/install, Piper conversion), `tts_engine.dart` (isolate worker), `custom_voice.dart` (HF link voices). |
+| `lib/text/` | `sentences.dart` (splitting, speech units), `numbers.dart`, `telugu.dart`. |
+| `lib/audio/` | `wav.dart`, `loudness.dart`. |
+| `lib/web/` | `page_fetcher`, `browser_fetcher` (headless WebView), `page_blocks` → `heuristic` / `ai_finder` / `site_recipes` → `chapter_extractor`; `chapter_splitter`. |
+| `lib/books/` | `epub`, `pdf_book`, `importer` (isolate), `page_reader` (ML Kit / Claude OCR), `ocr_text`, `photo_book`. |
+| `lib/search/` | `book_search` (sources, `findBook`), `book_download`, `ai_web_search`. |
+| `lib/services/` | settings, voice service, playback log, share intents, background-play helpers. |
+| `lib/ui/` | One file per screen; `theme.dart`. |
+| `lib/bench/` | Voice benchmark used by Voice Lab. |
+| `android/app/src/main/kotlin/.../MainActivity.kt` | MethodChannels `audiobook/share` and `audiobook/system`. |
+| `android/app/src/main/res/raw/keep.xml`, `proguard-rules.pro` | Release-build shrinker protections (see rules). |
+| `assets/espeak-ng-data-en.zip` | English pronunciation data, unpacked on first voice install. |
+| `test/`, `integration_test/` | Unit tests (mostly pure logic with fakes) and desktop smoke tests. |
+
+### Data on disk (app support dir)
+`settings.json`, `site_recipes.json`, `playback_log.txt`, `voices/`, `library/library.json` (written atomically via `.tmp`), `library/books/<id>/chapter_N.json`, `library/audio/` (+ `format` marker). The API key is in secure storage, not `settings.json`.
+
+## Conventions observed
+- Doc-comment at the top of each file (`library;`) explaining the file's purpose; comments explain *why*, often citing a past bug. Match that.
+- Pure logic is kept free of Flutter/IO so it can be unit-tested; I/O sits behind small interfaces (`AudioOut`, `ChapterSource`, `SpeechSynth`, `BookSource`, `PageReader`).
+- Files are written to `.tmp` then renamed. Errors are classes with a user-readable `toString()` shown directly in the UI.
+- UI strings are plain English written for the end user; no localisation framework.
+- `Platform.isAndroid` branches separate phone vs Windows behaviour. Keep Windows working.
+
+## Rules and precautions
+1. **Bump `Library.audioFormat`** whenever text→utterance splitting, number/abbreviation expansion, loudness or pauses change; otherwise stale cached WAVs misalign with sentences. Old audio is deleted on mismatch.
+2. **`Book.fromJson`/`toJson` must stay backward compatible** with shelves from older versions (`test/library_compat_test.dart` guards 0.4.0). New `BookKind` values or fields need defaults.
+3. **One `AudioPlayer` only** (just_audio_background limitation). Don't create a second.
+4. **Keep `keep.xml`** (`@drawable/audio_service_*`). Without it release builds strip notification icons and background playback dies after minutes. Keep the ML Kit `-dontwarn` rules in `proguard-rules.pro`.
+5. **Don't capture large closures in `Isolate.run`**: build the closure in a top-level function (see `importer.dart`; an earlier voice-install crash came from this).
+6. **The AI never returns story text**: `AiChapterFinder` returns block numbers/links only. Preserve that property.
+7. **Don't leave the AI-driven paths without an offline fallback** (heuristic extractor, ML Kit OCR).
+8. **Android ABI filter**: only arm64 is packaged (`packaging.jniLibs.excludes`). x86 emulators and 32-bit phones won't run release APKs.
+9. **`flutter_inappwebview` is pinned to a beta**; test both Android and Windows before upgrading it or `sherpa_onnx`/`just_audio*`.
+10. Don't commit `release/`, `build/`, voice models, or API keys. `release/` is git-ignored and holds ~400 MB of APKs.
+11. Release builds are signed with the **debug key**; changing signing will break in-place updates for existing installs.
+12. Run `flutter analyze` and `flutter test` before finishing; for UI or playback changes also run the Windows smoke tests. Phone-only behaviour (background play, share intent, ML Kit) cannot be tested on Windows.
+13. Third-party sites: library sources send a descriptive user agent (`searchUserAgent`; Wikimedia asks for one). The plan doc intended free/legal sources only, but the shipped first source, lightnovel.to, is a web-novel index whose licensing status was not assessed; see HANDOFF.md.
