@@ -287,7 +287,11 @@ class ReaderController extends ChangeNotifier {
         _fetchEarly(book!, ch + 1);
         if (first) {
           chapter = loaded;
-          s = s.clamp(0, loaded.utterances.length - 1);
+          // An empty chapter (no utterances at all) made clamp(0, -1)
+          // throw RangeError (issue #4): skip it, like the loop below does.
+          s = loaded.utterances.isEmpty
+              ? 0
+              : s.clamp(0, loaded.utterances.length - 1);
           sentence = s;
           notifyListeners();
         }

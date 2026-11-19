@@ -34,6 +34,9 @@ class WebChapterSource implements ChapterSource {
 
   @override
   Future<ExtractedChapter?> load(Book book, int index) async {
+    // A web book with no chapters yet (or a request past the start)
+    // recursed into chapters[-1] here and threw RangeError (issue #4).
+    if (index < 0) return null;
     final cached = await library.loadChapter(book, index);
     if (cached != null) return cached;
     // PDF/EPUB text was all saved on import: past the end is the end.
@@ -87,6 +90,9 @@ class WebChapterSource implements ChapterSource {
     final part = RegExp(r'^part-(\d+)$').firstMatch(url.fragment);
     final chapters = await (await extractor())
         .extractChapters(page.html, page.url, split: part != null);
+    // `chapters.first` threw a raw StateError on pages with no story text
+    // (issue #4); surface the user-readable error instead.
+    if (chapters.isEmpty) throw NoStoryFoundError();
     if (part == null) return chapters.first;
     return chapters[(int.parse(part[1]!) - 1).clamp(0, chapters.length - 1)];
   }

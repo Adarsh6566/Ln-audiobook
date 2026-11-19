@@ -1,0 +1,46 @@
+# Changelog
+
+Summarised record of changes made in this repo. Newest first.
+Per-entry detail lives in the commit messages and linked GitHub issues.
+
+## Unreleased
+
+### 2026-11-20 — Fix #4: empty chapter / empty book crashes
+- `lib/reader/chapter_source.dart`: `load()` returns `null` for negative
+  indices (empty web book at index 0 previously recursed into
+  `chapters[-1]` → `RangeError`); `_download()` throws the user-readable
+  `NoStoryFoundError` when extraction yields zero chapters instead of a raw
+  `StateError` from `chapters.first`.
+- `lib/reader/reader_controller.dart`: `_produce()` no longer clamps into an
+  empty utterance list (empty chapters are skipped; a fully empty book ends
+  as `finished` instead of `error` with a `RangeError` message).
+- `lib/library/library.dart`: `Book.host` returns `''` for books with no
+  chapters instead of throwing on `chapters.first`.
+- Tests: new `empty content (#4)` group in
+  `test/reader_controller_test.dart` (empty web book finishes cleanly,
+  untitled empty chapter is skipped, `host` is `''`).
+- Verified with `flutter analyze` and `flutter test`.
+
+## 2026-11-20 — Harden `.gitignore`
+- Added root-level safety-net rules: machine-local files
+  (`android/local.properties`, `key.properties`), keystores
+  (`*.keystore`, `*.jks`), env/secret files, downloaded voice models
+  (`/voices/`, `*.onnx`, `*.onnx.json`, `*.tar.bz2`, `/test-assets/`),
+  release artifacts (`*.apk`, `*.aab`), `.flutter-plugins`, `Thumbs.db`.
+- Shipped `assets/espeak-ng-data-en.zip` stays tracked (verified).
+- Reverted unrelated local drift uncommitted in the tree
+  (machine-specific gradle wrapper path, `kotlin.incremental`,
+  `pubspec.lock` transitive drift, Windows generated line-endings).
+
+## 2026-11-20 — Major-release audit → GitHub issues #1–#23
+- Audited reader/playback, TTS/voices, web ingest + find-a-book,
+  EPUB/PDF/photo-OCR imports, and app foundation in parallel.
+- Filed 23 prioritised issues: 14× `P0-blocker`, 8× `P1`, 1× `P2-roadmap`
+  (+ `release` label where it applies). Each has file:line refs, fix
+  direction, and acceptance checkboxes.
+
+## 2026-11-19 — Rewrite `README.md`
+- Replaced the Flutter template stub with a real project README: badges,
+  feature tables, quick-start commands, reading-pipeline overview, folder
+  map, on-disk layout, roadmap to 1.0, and pre-distribution warnings
+  (licensing, debug signing, arm64-only, vendor-dependent background play).

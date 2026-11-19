@@ -87,7 +87,8 @@ class Book {
     chapterIndex = chapter;
   }
 
-  String get host => chapters.first.url.host;
+  /// Empty web books (no chapters yet) have no host (issue #4).
+  String get host => chapters.isEmpty ? '' : chapters.first.url.host;
 
   /// Shown under the title: the website, or "EPUB"/"PDF".
   String get origin => switch (kind) {

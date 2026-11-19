@@ -628,6 +628,32 @@ ${withNext ? '<a href="/ch${n + 1}">Next Chapter</a>' : ''}
     });
   });
 
+  group('empty content (issue #4)', () {
+    test('a web book with no chapters finishes instead of throwing',
+        () async {
+      final empty = Book(
+          id: 'empty', kind: BookKind.web, title: 'Empty', chapters: []);
+      expect(empty.host, isEmpty);
+      expect(empty.origin, isEmpty);
+      final r = reader(WebChapterSource(
+          library: library,
+          fetch: (_) => throw StateError('must not fetch'),
+          extractor: () => throw StateError('unused')));
+      await r.open(empty);
+      await until(() => r.status == ReaderStatus.finished, 'finished');
+      expect(r.message, contains('caught up'));
+    });
+
+    test('an untitled chapter with no text is skipped, not an error',
+        () async {
+      final r = reader(_EmptySource());
+      await r.open(book);
+      await until(() => r.status == ReaderStatus.finished, 'finished');
+      expect(r.status, isNot(ReaderStatus.error));
+      expect(synth.spoken, isEmpty);
+    });
+  });
+
   test('book titles come from the tab title or the URL', () {
     ExtractedChapter ch(String url, String title, String tab) =>
         ExtractedChapter(
@@ -685,6 +711,22 @@ class _TextSource implements ChapterSource {
           url: Uri.parse('https://novel.test/ch0'),
           title: 'Chapter 1',
           paragraphs: paragraphs,
+          next: null,
+          previous: null,
+          method: ExtractMethod.heuristic,
+          tabTitle: '',
+        );
+}
+
+/// A chapter with no title and no text (issue #4).
+class _EmptySource implements ChapterSource {
+  @override
+  Future<ExtractedChapter?> load(Book book, int index) async => index > 0
+      ? null
+      : ExtractedChapter(
+          url: Uri.parse('https://novel.test/ch0'),
+          title: '',
+          paragraphs: const [],
           next: null,
           previous: null,
           method: ExtractMethod.heuristic,
