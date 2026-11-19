@@ -82,4 +82,5 @@ spot-check Windows desktop where noted.
       rows, hero/carousel, FAB rules, trash+undo, select mode)
 - [ ] P5: Reader fixes (status line, fade, collapsible sheet,
       chevrons+hint, scrubber units, tonal chips, highlight)
-- [ ] P6: Settings regroup (8 groups, Voices + Trash screens)
+- [x] P6: Settings regroup (8 groups, Voices + Trash screens) LANDED
+      (Trash list wires up when P1 model lands — empty state + TODO now)

@@ -5,6 +5,13 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Round-2 settings regroup landed
+- 8 groups (Voice & playback, Reading, Appearance, Background
+  playback, Smart features, Storage & data, Advanced, Help & about),
+  Voices + Trash screens, speed default, AI key status, licences row.
+- Trash list is an empty state + TODO until the model lands (P1).
+- `dart analyze`: 0 errors, 0 warnings.
+
 ### 2026-11-20 — Round-2 tokens: theme aligned, briefs done
 - Theme matches spec hexes (light primaries/secondary/tertiary,
   headline 26, label tracking, 8dp chips) + ShelfInsets helper.
