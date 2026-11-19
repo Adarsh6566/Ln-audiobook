@@ -5,6 +5,38 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Design system: Quiet Library at Night (user to verify on device)
+- NEW `lib/ui/theme.dart`: Midnight Ink (default), Paper, AMOLED schemes;
+  Violet/Ember/Moss accents (primary family only); `AppColors` extension
+  (muted text, sentence highlight wash + bar, read-dim); full type scale
+  (Fraunces display, Inter UI, Literata/Source Serif/Atkinson/Inter reader
+  faces, JetBrains Mono, Noto Telugu fallbacks on everything); spacing /
+  radius / motion / touch tokens; reader palettes (Night/Paper/Sepia/
+  Sage/True Black); content-kind chip colours.
+- 9 bundled OFL faces in `assets/fonts/` (~4.9 MB added to the app;
+  see `assets/fonts/OFL.txt`). Gilda Display removed (one turn old,
+  nothing depended on it). Semibold+ on variable faces uses platform
+  faux-bold — flagged as an open question.
+- `Settings`: `theme` replaced by `appearance` (system/dark/light/amoled,
+  default dark), `accent`, `dynamicColor` (off default; needs
+  `dynamic_color` package, added to pubspec), `readerFont`,
+  `readerBackground`. Old installs migrate to defaults silently.
+- Settings gets Look & feel (mode segmented, accent chips, Material You
+  toggle) + Reading (face dropdown, background chips) sections;
+  `AudiobookApp` rebuilds via DynamicColorBuilder + ListenableBuilder
+  (AMOLED ignores dynamic colour to keep true blacks).
+- Docs: `docs/design-rationale.md` (personas, journeys, IA);
+  `docs/cover-brief.md` (26 motifs, 10 palettes, empty states, icon);
+  `assets/covers/README.md` (resolution order, determinism, recolour
+  convention). Generated covers stay code-drawn until SVGs exist —
+  `flutter_svg` deliberately NOT added yet.
+- Replaces the Catppuccin set from the previous turn (Mocha/Macchiato/
+  Frappé/Latte removed) per the design brief; Paper kept as the light
+  theme, Gilda replaced by Fraunces.
+- Not verified by dev (no `flutter analyze` / `flutter test` this round
+  per owner request). Needs full restart (new fonts + new dependency:
+  run `flutter pub get` then relaunch).
+
 ### 2026-11-20 — Home header fix + library count (user to verify on device)
 - `LibraryScreen`: `SliverAppBar.large` → pinned single-row `SliverAppBar`,
   so the Audiobook title sits left on the same row as the Voice Lab and

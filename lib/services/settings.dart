@@ -13,8 +13,11 @@ import '../tts/custom_voice.dart';
 import '../tts/voice_catalog.dart';
 import '../tts/voice_pack.dart';
 
-class Settings extends ChangeNotifier {
-  static const _keyName = 'anthropic_api_key';
+/// Accepts a persisted id only if it is still a known option.
+String _known(String? value, List<String> known, String fallback) =>
+    (value != null && known.contains(value)) ? value : fallback;
+
+class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_key';
 
   final File _file;
   final FlutterSecureStorage _secure;
@@ -25,9 +28,13 @@ class Settings extends ChangeNotifier {
   bool continuousByDefault = true;
   String voiceId = defaultVoiceId;
 
-  /// Look and feel (see ui/theme.dart appThemeOptions). Unknown values from
-  /// older installs fall back to the default in themeFor().
-  String theme = 'mocha';
+  /// Look and feel (see ui/theme.dart). Unknown ids fall back to defaults
+  /// in the theme builders, so old installs migrate silently.
+  String appearance = 'dark';
+  String accent = 'violet';
+  bool dynamicColor = false;
+  String readerFont = 'literata';
+  String readerBackground = 'night';
 
   /// Size of the chapter text on the reading screen.
   double textSize = 18;
@@ -50,9 +57,18 @@ class Settings extends ChangeNotifier {
         s.continuousByDefault =
             json['continuousByDefault'] as bool? ?? s.continuousByDefault;
         s.voiceId = json['voiceId'] as String? ?? s.voiceId;
-        final savedTheme = json['theme'] as String?;
-        if (savedTheme != null && savedTheme.isNotEmpty) {
-          s.theme = savedTheme;
+        s.appearance = _known(
+            json['appearance'] as String?, const ['system', 'dark', 'light', 'amoled'], s.appearance);
+        s.accent = _known(json['accent'] as String?,
+            const ['violet', 'ember', 'moss'], s.accent);
+        s.dynamicColor = json['dynamicColor'] as bool? ?? s.dynamicColor;
+        final savedFont = json['readerFont'] as String?;
+        if (savedFont != null && savedFont.isNotEmpty) {
+          s.readerFont = savedFont;
+        }
+        final savedBg = json['readerBackground'] as String?;
+        if (savedBg != null && savedBg.isNotEmpty) {
+          s.readerBackground = savedBg;
         }
         s.textSize =
             ((json['textSize'] as num?)?.toDouble() ?? s.textSize)
@@ -98,14 +114,30 @@ class Settings extends ChangeNotifier {
     bool? continuousByDefault,
     String? voiceId,
     double? textSize,
-    String? theme,
+    String? appearance,
+    String? accent,
+    bool? dynamicColor,
+    String? readerFont,
+    String? readerBackground,
   }) async {
     this.textSize = (textSize ?? this.textSize).clamp(14, 30).toDouble();
     this.threads = threads ?? this.threads;
     this.speed = speed ?? this.speed;
     this.continuousByDefault = continuousByDefault ?? this.continuousByDefault;
     this.voiceId = voiceId ?? this.voiceId;
-    this.theme = (theme == null || theme.isEmpty) ? this.theme : theme;
+    this.appearance = (appearance == null || appearance.isEmpty)
+        ? this.appearance
+        : appearance;
+    this.accent =
+        (accent == null || accent.isEmpty) ? this.accent : accent;
+    this.dynamicColor = dynamicColor ?? this.dynamicColor;
+    this.readerFont = (readerFont == null || readerFont.isEmpty)
+        ? this.readerFont
+        : readerFont;
+    this.readerBackground =
+        (readerBackground == null || readerBackground.isEmpty)
+            ? this.readerBackground
+            : readerBackground;
     await _save();
   }
 
@@ -130,7 +162,11 @@ class Settings extends ChangeNotifier {
       'continuousByDefault': continuousByDefault,
       'voiceId': voiceId,
       'textSize': textSize,
-      'theme': theme,
+      'appearance': appearance,
+      'accent': accent,
+      'dynamicColor': dynamicColor,
+      'readerFont': readerFont,
+      'readerBackground': readerBackground,
       'customVoices': [for (final v in customVoices) voiceToJson(v)],
     }));
     notifyListeners();

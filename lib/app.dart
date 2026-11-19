@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 
 import 'services/app_services.dart';
@@ -43,19 +46,34 @@ class _AudiobookAppState extends State<AudiobookApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AppServices.instance.settings,
-      builder: (context, _) {
-        final themeId = AppServices.instance.settings.theme;
-        return MaterialApp(
-          title: 'Audiobook',
-          theme: themeFor(themeId, Brightness.light),
-          darkTheme: themeFor(themeId, Brightness.dark),
-          themeMode: themeModeFor(themeId),
-          navigatorKey: _navigator,
-          home: const LibraryScreen(),
-        );
-      },
+    // Material You seeds, when the user opts in (Android 12+ only).
+    return DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) => ListenableBuilder(
+        listenable: AppServices.instance.settings,
+        builder: (context, _) {
+          final s = AppServices.instance.settings;
+          final amoled = s.appearance == 'amoled';
+          final themes = appThemes(
+            appearance: s.appearance,
+            accent: s.accent,
+            // AMOLED keeps true blacks; dynamic colour would wash them out.
+            lightDynamic: s.dynamicColor && !amoled && Platform.isAndroid
+                ? lightDynamic
+                : null,
+            darkDynamic: s.dynamicColor && !amoled && Platform.isAndroid
+                ? darkDynamic
+                : null,
+          );
+          return MaterialApp(
+            title: 'Audiobook',
+            theme: themes.light,
+            darkTheme: themes.dark,
+            themeMode: themeModeFor(s.appearance),
+            navigatorKey: _navigator,
+            home: const LibraryScreen(),
+          );
+        },
+      ),
     );
   }
 }

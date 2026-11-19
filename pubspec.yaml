@@ -9,6 +9,7 @@ environment:
 dependencies:
   archive: ^4.3.0
   audio_session: ^0.2.4
+  dynamic_color: ^1.7.0
   file_picker: ^13.1.0
   flutter:
     sdk: flutter
@@ -41,7 +42,31 @@ flutter:
     # English pronunciation data for Piper/Kitten/Kokoro voices (1.2 MB unpacked).
     - assets/espeak-ng-data-en.zip
   fonts:
-    # Slender display face for titles (SIL Open Font License).
-    - family: Gilda Display
+    # Display + UI + reading faces (all SIL Open Font License 1.1;
+    # see assets/fonts/OFL.txt). Variable fonts, default instance.
+    - family: Fraunces
       fonts:
-        - asset: assets/fonts/GildaDisplay-Regular.ttf
+        - asset: assets/fonts/Fraunces[SOFT,WONK,opsz,wght].ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter[opsz,wght].ttf
+    - family: Literata
+      fonts:
+        - asset: assets/fonts/Literata[opsz,wght].ttf
+    - family: Source Serif 4
+      fonts:
+        - asset: assets/fonts/SourceSerif4[opsz,wght].ttf
+    - family: Atkinson Hyperlegible
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf
+        - asset: assets/fonts/AtkinsonHyperlegible-Bold.ttf
+          weight: 700
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono[wght].ttf
+    - family: Noto Sans Telugu
+      fonts:
+        - asset: assets/fonts/NotoSansTelugu[wdth,wght].ttf
+    - family: Noto Serif Telugu
+      fonts:
+        - asset: assets/fonts/NotoSerifTelugu[wght].ttf

@@ -1,28 +1,94 @@
-/// The app's look: Catppuccin flavours (plus the original warm paper), with
-/// slender Gilda Display titles. Body and reading text stay in the platform
-/// serif so Telugu and other scripts keep falling back to the phone's fonts.
+/// Quiet Library at Night: tokens, colour schemes, type and shared styling.
+///
+/// Dark "Midnight Ink" is the default; "Paper" follows the day, "AMOLED" is
+/// true black. Accents (Violet/Ember/Moss) only swap the primary family.
+/// Reader backgrounds are independent of the app theme (see [ReaderPalette]).
 library;
 
 import 'package:flutter/material.dart';
 
-/// Slender display face for titles. Bundled in assets/fonts (OFL licence);
-/// anything it doesn't cover falls back below, then to the phone's fonts.
-const displayFamily = 'Gilda Display';
-const displayFallback = ['Georgia', 'Didot', 'Bodoni MT', 'Noto Serif', 'serif'];
+/// ---------------------------------------------------------------------------
+/// Type: bundled SIL OFL faces (assets/fonts). Variable fonts are used at
+/// their default instance; semibold+ weights fall back to the platform's
+/// faux-bold, which is fine on Android. Telugu fallbacks on everything so
+/// mixed text never shows tofu boxes.
+/// ---------------------------------------------------------------------------
+const displayFamily = 'Fraunces';
+const uiFamily = 'Inter';
+const readingFamily = 'Literata';
+const altReadingFamily = 'Source Serif 4';
+const dyslexiaFamily = 'Atkinson Hyperlegible';
+const monoFamily = 'JetBrains Mono';
+const teluguSansFamily = 'Noto Sans Telugu';
+const teluguSerifFamily = 'Noto Serif Telugu';
 
-/// Serif for the reading text.
-const serifFamily = 'serif';
-const serifFallback = ['Georgia', 'Cambria', 'Noto Serif', 'Times New Roman'];
+/// Reader body choices (Settings > Reading and the reader text sheet).
+const readerFontOptions = [
+  ReaderFontOption('literata', 'Literata', readingFamily),
+  ReaderFontOption('source-serif', 'Source Serif', altReadingFamily),
+  ReaderFontOption('atkinson', 'Atkinson (dyslexia-friendly)', dyslexiaFamily),
+  ReaderFontOption('inter', 'Inter', uiFamily),
+];
 
+class ReaderFontOption {
+  final String id;
+  final String name;
+  final String family;
+  const ReaderFontOption(this.id, this.name, this.family);
+}
+
+String readerFamilyFor(String id) => readerFontOptions
+    .firstWhere((o) => o.id == id, orElse: () => readerFontOptions.first)
+    .family;
+
+/// Titles on shelf, book titles, big headings.
 TextStyle display(TextStyle? base,
         {FontWeight? weight, double? size, double? height}) =>
     (base ?? const TextStyle()).copyWith(
       fontFamily: displayFamily,
-      fontFamilyFallback: displayFallback,
+      fontFamilyFallback: const [teluguSansFamily, 'Georgia', 'serif'],
       fontWeight: weight,
       fontSize: size,
       height: height,
     );
+
+/// UI text helper (lists, buttons, settings). Mostly the text theme below
+/// already carries Inter; this is for one-off styles.
+TextStyle ui(TextStyle? base,
+        {FontWeight? weight, double? size, double? height}) =>
+    (base ?? const TextStyle()).copyWith(
+      fontFamily: uiFamily,
+      fontFamilyFallback: const [teluguSansFamily, 'sans-serif'],
+      fontWeight: weight,
+      fontSize: size,
+      height: height,
+    );
+
+/// Reading body. Telugu gets 1.8 line height and +1 sp via [telugu].
+TextStyle reading(TextStyle? base,
+        {required String family,
+        double? size,
+        double? height,
+        bool telugu = false}) =>
+    (base ?? const TextStyle()).copyWith(
+      fontFamily: family,
+      fontFamilyFallback:
+          const [teluguSerifFamily, teluguSansFamily, 'Georgia', 'serif'],
+      fontSize: (size ?? 19) + (telugu ? 1 : 0),
+      height: height ?? (telugu ? 1.8 : 1.55),
+    );
+
+/// Monospace for the playback log and Voice Lab numbers.
+TextStyle mono(TextStyle? base, {double? size}) =>
+    (base ?? const TextStyle()).copyWith(
+      fontFamily: monoFamily,
+      fontFamilyFallback: const ['monospace'],
+      fontSize: size,
+    );
+
+/// Legacy serif helper kept for call sites not yet moved to [reading].
+const serifFamily = 'serif';
+const serifFallback = ['Georgia', 'Cambria', 'Noto Serif', 'Times New Roman'];
 
 TextStyle serif(TextStyle? base,
         {FontWeight? weight, double? size, double? height}) =>
@@ -34,234 +100,293 @@ TextStyle serif(TextStyle? base,
       height: height,
     );
 
-/// A theme the user can pick in Settings. `system` means the light/dark
-/// variants follow the phone (only Paper does that); the Catppuccin
-/// flavours are fixed to their own brightness.
-class AppThemeOption {
-  final String id;
-  final String name;
-  final bool system;
-
-  const AppThemeOption(this.id, this.name, {this.system = false});
+/// ---------------------------------------------------------------------------
+/// Spacing / shape / motion tokens. 4 dp grid; screens pad 16 (24 on wide).
+/// ---------------------------------------------------------------------------
+abstract final class AppGap {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+  static const double xxl = 32;
 }
 
-const appThemeOptions = [
-  AppThemeOption('mocha', 'Mocha'),
-  AppThemeOption('macchiato', 'Macchiato'),
-  AppThemeOption('frappe', 'Frappé'),
-  AppThemeOption('latte', 'Latte'),
-  AppThemeOption('paper', 'Paper', system: true),
-];
+abstract final class AppRadius {
+  static const double card = 16;
+  static const double cover = 10;
+  static const double chip = 8;
+  static const double field = 14;
+  static const double sheet = 28;
+}
 
-const defaultThemeId = 'mocha';
+abstract final class AppMotion {
+  static const Duration fast = Duration(milliseconds: 150);
+  static const Duration medium = Duration(milliseconds: 250);
+  static const Duration slow = Duration(milliseconds: 350);
+  static const Curve ease = Curves.easeInOutCubicEmphasized;
+}
 
-ThemeData themeFor(String id, Brightness brightness) {
-  switch (id) {
-    case 'latte':
-      return _catTheme(_latte, false);
-    case 'frappe':
-      return _catTheme(_frappe, true);
-    case 'macchiato':
-      return _catTheme(_macchiato, true);
-    case 'paper':
-      return buildTheme(brightness);
-    case 'mocha':
-    default:
-      return _catTheme(_mocha, true);
+/// Minimum touch target; the hero play button is 72 dp.
+abstract final class AppTouch {
+  static const double min = 48;
+  static const double heroPlay = 72;
+}
+
+/// ---------------------------------------------------------------------------
+/// AppColors: extras outside ColorScheme (sentence highlight, muted text).
+/// ---------------------------------------------------------------------------
+class AppColors extends ThemeExtension<AppColors> {
+  /// Muted secondary text. Verified AA on surface for every theme.
+  final Color textMuted;
+
+  /// Current-sentence highlight: background wash + 3 dp left bar.
+  final Color highlight;
+  final Color highlightBar;
+
+  /// Already-read sentences.
+  final Color readDim;
+
+  const AppColors({
+    required this.textMuted,
+    required this.highlight,
+    required this.highlightBar,
+    required this.readDim,
+  });
+
+  @override
+  AppColors copyWith({
+    Color? textMuted,
+    Color? highlight,
+    Color? highlightBar,
+    Color? readDim,
+  }) =>
+      AppColors(
+        textMuted: textMuted ?? this.textMuted,
+        highlight: highlight ?? this.highlight,
+        highlightBar: highlightBar ?? this.highlightBar,
+        readDim: readDim ?? this.readDim,
+      );
+
+  @override
+  AppColors lerp(AppColors? other, double t) {
+    if (other == null) return this;
+    return AppColors(
+      textMuted: Color.lerp(textMuted, other.textMuted, t)!,
+      highlight: Color.lerp(highlight, other.highlight, t)!,
+      highlightBar: Color.lerp(highlightBar, other.highlightBar, t)!,
+      readDim: Color.lerp(readDim, other.readDim, t)!,
+    );
   }
 }
 
-ThemeMode themeModeFor(String id) {
-  if (id == 'paper') return ThemeMode.system;
-  if (id == 'latte') return ThemeMode.light;
-  return ThemeMode.dark;
+/// ---------------------------------------------------------------------------
+/// Appearance model: theme mode, accent, dynamic colour, reader choices.
+/// ---------------------------------------------------------------------------
+const appearanceOptions = ['system', 'dark', 'light', 'amoled'];
+const defaultAppearance = 'dark';
+
+const accentOptions = [
+  AccentOption('violet', 'Violet'),
+  AccentOption('ember', 'Ember'),
+  AccentOption('moss', 'Moss'),
+];
+
+class AccentOption {
+  final String id;
+  final String name;
+  const AccentOption(this.id, this.name);
 }
 
-/// The original warm paper look: terracotta accent, follows the phone's
-/// light/dark mode.
-ThemeData buildTheme(Brightness brightness) {
-  final dark = brightness == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(
-          seedColor: const Color(0xFFA14A2C), brightness: brightness)
-      .copyWith(
-    surface: dark ? const Color(0xFF17130F) : const Color(0xFFFBF6EE),
-    surfaceContainerLowest:
-        dark ? const Color(0xFF120F0C) : const Color(0xFFFFFFFF),
-    surfaceContainerLow:
-        dark ? const Color(0xFF1E1914) : const Color(0xFFF6EFE4),
-    surfaceContainer:
-        dark ? const Color(0xFF241E18) : const Color(0xFFF1E8DA),
-    surfaceContainerHigh:
-        dark ? const Color(0xFF2B241D) : const Color(0xFFEBE0CF),
-  );
-  return _finish(ThemeData(colorScheme: scheme, useMaterial3: true), scheme);
+const defaultAccent = 'violet';
+
+/// Reader backgrounds, independent of the app theme.
+const readerBackgroundOptions = [
+  ReaderPalette('night', 'Night', 0xFF0E0D14, 0xFFE4E1EE),
+  ReaderPalette('paper', 'Paper', 0xFFFBF8F3, 0xFF1D1A26),
+  ReaderPalette('sepia', 'Sepia', 0xFFF4ECD8, 0xFF3B2F22),
+  ReaderPalette('sage', 'Sage', 0xFFE3EADF, 0xFF26332A),
+  ReaderPalette('black', 'True Black', 0xFF000000, 0xFFD8D5E0),
+];
+
+class ReaderPalette {
+  final String id;
+  final String name;
+  final Color background;
+  final Color text;
+  const ReaderPalette(this.id, this.name, int background, int text)
+      : background = Color(background),
+        text = Color(text);
 }
 
-class _CatColors {
-  final int base;
-  final int mantle;
-  final int crust;
-  final int surface0;
-  final int surface1;
-  final int surface2;
-  final int overlay0;
-  final int text;
-  final int subtext0;
-  final int mauve;
-  final int pink;
-  final int teal;
-  final int red;
+ReaderPalette readerPaletteFor(String id) => readerBackgroundOptions
+    .firstWhere((p) => p.id == id, orElse: () => readerBackgroundOptions.first);
 
-  const _CatColors({
-    required this.base,
-    required this.mantle,
-    required this.crust,
-    required this.surface0,
-    required this.surface1,
-    required this.surface2,
-    required this.overlay0,
-    required this.text,
-    required this.subtext0,
-    required this.mauve,
-    required this.pink,
-    required this.teal,
-    required this.red,
-  });
+/// Small chips/badges only, never large fills.
+Color kindColor(String kindName) {
+  switch (kindName) {
+    case 'web':
+      return const Color(0xFF2563EB);
+    case 'epub':
+      return const Color(0xFF059669);
+    case 'pdf':
+      return const Color(0xFFDC2626);
+    case 'photos':
+      return const Color(0xFFF59E0B);
+    default:
+      return const Color(0xFF6D3FE0);
+  }
 }
 
-// Official Catppuccin palette values (catppuccin.com/palette).
-const _mocha = _CatColors(
-  base: 0xFF1E1E2E,
-  mantle: 0xFF181825,
-  crust: 0xFF11111B,
-  surface0: 0xFF313244,
-  surface1: 0xFF45475A,
-  surface2: 0xFF585B70,
-  overlay0: 0xFF6C7086,
-  text: 0xFFCDD6F4,
-  subtext0: 0xFFA6ADC8,
-  mauve: 0xFFCBA6F7,
-  pink: 0xFFF5C2E7,
-  teal: 0xFF94E2D5,
-  red: 0xFFF38BA8,
-);
+/// ---------------------------------------------------------------------------
+/// Schemes. Accents only swap the primary family; everything else holds.
+/// ---------------------------------------------------------------------------
+class _Accent {
+  final int primary;
+  final int container;
+  final int onContainer;
+  const _Accent(this.primary, this.container, this.onContainer);
+}
 
-const _macchiato = _CatColors(
-  base: 0xFF24273A,
-  mantle: 0xFF1E2030,
-  crust: 0xFF181926,
-  surface0: 0xFF363A4F,
-  surface1: 0xFF494D64,
-  surface2: 0xFF5B6078,
-  overlay0: 0xFF6E738D,
-  text: 0xFFCAD3F5,
-  subtext0: 0xFFA5ADCB,
-  mauve: 0xFFC6A0F6,
-  pink: 0xFFF5BDE6,
-  teal: 0xFF8BD5CA,
-  red: 0xFFED8796,
-);
+const _accents = {
+  'violet': _Accent(0xFFA78BFA, 0xFF3B2A78, 0xFFE9DFFF),
+  'ember': _Accent(0xFFFB923C, 0xFF5A2D0C, 0xFFFFE7D1),
+  'moss': _Accent(0xFF86EFAC, 0xFF14442B, 0xFFD3F8DF),
+};
 
-const _frappe = _CatColors(
-  base: 0xFF303446,
-  mantle: 0xFF292C3C,
-  crust: 0xFF232634,
-  surface0: 0xFF414559,
-  surface1: 0xFF51576D,
-  surface2: 0xFF626880,
-  overlay0: 0xFF737994,
-  text: 0xFFC6D0F5,
-  subtext0: 0xFFA5ADCB,
-  mauve: 0xFFCA9EE6,
-  pink: 0xFFF4B8E4,
-  teal: 0xFF81C8BE,
-  red: 0xFFE78284,
-);
+_Accent _accentFor(String id) => _accents[id] ?? _accents['violet']!;
 
-const _latte = _CatColors(
-  base: 0xFFEFF1F5,
-  mantle: 0xFFE6E9EF,
-  crust: 0xFFDCE0E8,
-  surface0: 0xFFCCD0DA,
-  surface1: 0xFFBCC0CC,
-  surface2: 0xFFACB0BE,
-  overlay0: 0xFF9CA0B0,
-  text: 0xFF4C4F69,
-  subtext0: 0xFF6C6F85,
-  mauve: 0xFF8839EF,
-  pink: 0xFFEA76CB,
-  teal: 0xFF179299,
-  red: 0xFFD20F39,
-);
+ThemeData buildAppTheme({
+  required bool dark,
+  bool amoled = false,
+  String accent = defaultAccent,
+  ColorScheme? scheme,
+}) {
+  final a = _accentFor(accent);
+  final bg = amoled
+      ? const Color(0xFF000000)
+      : dark
+          ? const Color(0xFF0E0D14)
+          : const Color(0xFFFBF8F3);
+  final surface = amoled
+      ? const Color(0xFF0A0A0F)
+      : dark
+          ? const Color(0xFF16151F)
+          : const Color(0xFFFFFFFF);
+  final cont = dark ? const Color(0xFF1C1B27) : const Color(0xFFF4EFE7);
+  final contHigh = dark ? const Color(0xFF242335) : const Color(0xFFECE5DA);
+  final text = dark ? const Color(0xFFECEAF4) : const Color(0xFF1D1A26);
+  // Muted text verified AA: #A09DB5 on #0E0D14 ~= 7:1; #6B6578 on
+  // #FBF8F3 ~= 5.6:1. AMOLED pure black only raises the dark ratio.
+  final muted = dark ? const Color(0xFFA09DB5) : const Color(0xFF6B6578);
+  final outline = dark ? const Color(0xFF353446) : const Color(0xFFD9D1C4);
+  final onAccent = dark ? const Color(0xFF1B1033) : const Color(0xFFFFFFFF);
 
-ThemeData _catTheme(_CatColors c, bool dark) {
-  final onAccent = dark ? Color(c.base) : const Color(0xFFFFFFFF);
-  final scheme = ColorScheme(
+  final scheme = scheme ??
+      ColorScheme(
     brightness: dark ? Brightness.dark : Brightness.light,
-    primary: Color(c.mauve),
-    onPrimary: onAccent,
-    primaryContainer: Color(c.surface0),
-    onPrimaryContainer: Color(c.text),
-    secondary: Color(c.pink),
-    onSecondary: onAccent,
-    secondaryContainer: Color(c.surface0),
-    onSecondaryContainer: Color(c.text),
-    tertiary: Color(c.teal),
-    onTertiary: onAccent,
-    tertiaryContainer: Color(c.surface0),
-    onTertiaryContainer: Color(c.text),
-    error: Color(c.red),
-    onError: onAccent,
-    errorContainer: Color(c.surface0),
-    onErrorContainer: Color(c.red),
-    surface: Color(c.base),
-    onSurface: Color(c.text),
-    onSurfaceVariant: Color(c.subtext0),
-    surfaceContainerLowest: Color(c.crust),
-    surfaceContainerLow: Color(c.mantle),
-    surfaceContainer: Color(c.surface0),
-    surfaceContainerHigh: Color(c.surface1),
-    surfaceContainerHighest: Color(c.surface2),
-    outline: Color(c.overlay0),
-    outlineVariant: Color(c.surface1),
-    inverseSurface: Color(c.text),
-    onInverseSurface: Color(c.base),
-    inversePrimary: Color(c.mauve),
-    surfaceTint: Color(c.mauve),
-    scrim: Color(c.crust),
-    shadow: Color(c.crust),
+    primary: Color(a.primary),
+    onPrimary: accent == 'violet' && !dark ? const Color(0xFFFFFFFF) : onAccent,
+    primaryContainer: Color(a.container),
+    onPrimaryContainer: Color(a.onContainer),
+    secondary: const Color(0xFFF5B84B),
+    onSecondary: const Color(0xFF2A1A00),
+    secondaryContainer:
+        dark ? const Color(0xFF4A3410) : const Color(0xFFFFE9B8),
+    onSecondaryContainer: dark ? const Color(0xFFFFE9B8) : const Color(0xFF2A1A00),
+    tertiary: const Color(0xFF5EEAD4),
+    onTertiary: const Color(0xFF06302A),
+    tertiaryContainer:
+        dark ? const Color(0xFF0B3B34) : const Color(0xFFC9F5EC),
+    onTertiaryContainer:
+        dark ? const Color(0xFFC9F5EC) : const Color(0xFF06302A),
+    error: dark ? const Color(0xFFF87171) : const Color(0xFFBA1A1A),
+    onError: dark ? const Color(0xFF2A0D0D) : const Color(0xFFFFFFFF),
+    errorContainer: dark ? const Color(0xFF4A1D1D) : const Color(0xFFFFDAD6),
+    onErrorContainer:
+        dark ? const Color(0xFFFFDAD6) : const Color(0xFF410002),
+    surface: surface,
+    onSurface: text,
+    onSurfaceVariant: muted,
+    surfaceContainerLowest: bg,
+    surfaceContainerLow: dark ? surface : cont,
+    surfaceContainer: cont,
+    surfaceContainerHigh: contHigh,
+    surfaceContainerHighest:
+        dark ? const Color(0xFF2E2D40) : const Color(0xFFE3DACA),
+    outline: outline,
+    outlineVariant: outline.withValues(alpha: 0.6),
+    inverseSurface: text,
+    onInverseSurface: bg,
+    inversePrimary: Color(a.primary),
+    surfaceTint: Colors.transparent,
+    scrim: const Color(0xFF000000),
+    shadow: const Color(0xFF000000),
   );
+
   return _finish(ThemeData(colorScheme: scheme, useMaterial3: true), scheme);
 }
 
-/// Shared component styling for every theme: stadium buttons, soft cards,
-/// floating snack bars, fade transitions — and Gilda Display titles.
+/// Shared component styling: stadium buttons, soft cards, floating snack
+/// bars, fade transitions — and Fraunces titles. Everything derives from
+/// [scheme], so a Material You dynamic scheme applies fully.
 ThemeData _finish(ThemeData base, ColorScheme scheme) {
   final text = base.textTheme;
+  final bg = scheme.surfaceContainerLowest;
+  final ink = scheme.onSurface;
+  final muted = scheme.onSurfaceVariant;
+
+  // Display/headline Fraunces; UI text Inter; mono available via mono().
+  final textTheme = text.copyWith(
+    displayLarge: display(text.displayLarge,
+        weight: FontWeight.w600, size: 34, height: 1.15),
+    displayMedium: display(text.displayMedium,
+        weight: FontWeight.w600, size: 30, height: 1.15),
+    displaySmall: display(text.displaySmall,
+        weight: FontWeight.w600, size: 26, height: 1.2),
+    headlineLarge: display(text.headlineLarge,
+        weight: FontWeight.w600, size: 26, height: 1.2),
+    headlineMedium: display(text.headlineMedium,
+        weight: FontWeight.w600, size: 24, height: 1.2),
+    headlineSmall: display(text.headlineSmall,
+        weight: FontWeight.w600, size: 20, height: 1.25),
+    titleLarge: ui(text.titleLarge, weight: FontWeight.w600, size: 20),
+    titleMedium: ui(text.titleMedium, weight: FontWeight.w600, size: 16),
+    titleSmall: ui(text.titleSmall, weight: FontWeight.w600, size: 14),
+    bodyLarge: ui(text.bodyLarge, size: 16, height: 1.5),
+    bodyMedium: ui(text.bodyMedium, size: 14, height: 1.45),
+    bodySmall: ui(text.bodySmall, size: 12),
+    labelLarge: ui(text.labelLarge, weight: FontWeight.w600, size: 14),
+    labelMedium: ui(text.labelMedium, weight: FontWeight.w500, size: 12),
+    labelSmall:
+        ui(text.labelSmall, weight: FontWeight.w500, size: 11, height: 1.2),
+  );
+
   return base.copyWith(
-    scaffoldBackgroundColor: scheme.surface,
-    textTheme: text.copyWith(
-      displaySmall: display(text.displaySmall),
-      headlineLarge: display(text.headlineLarge),
-      headlineMedium: display(text.headlineMedium),
-      headlineSmall: display(text.headlineSmall),
-      titleLarge: display(text.titleLarge),
-      titleMedium: display(text.titleMedium),
-    ),
+    scaffoldBackgroundColor: bg,
+    textTheme: textTheme,
+    extensions: [
+      AppColors(
+        textMuted: muted,
+        highlight: const Color(0xFFF5B84B).withValues(alpha: 0.18),
+        highlightBar: const Color(0xFFF5B84B),
+        readDim: muted.withValues(alpha: 0.7),
+      ),
+    ],
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
+      backgroundColor: bg,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      titleTextStyle: display(text.titleLarge, size: 23)
-          .copyWith(color: scheme.onSurface, letterSpacing: 0.5),
+      titleTextStyle:
+          display(text.titleLarge, size: 22).copyWith(color: ink),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: AppGap.sm),
       color: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -270,12 +395,25 @@ ThemeData _finish(ThemeData base, ColorScheme scheme) {
       style: FilledButton.styleFrom(
         shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        minimumSize: const Size(AppTouch.min, AppTouch.min),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        minimumSize: const Size(AppTouch.min, AppTouch.min),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        shape: const StadiumBorder(),
+        minimumSize: const Size(AppTouch.min, AppTouch.min),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        minimumSize: const Size(AppTouch.min, AppTouch.min),
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -283,23 +421,29 @@ ThemeData _finish(ThemeData base, ColorScheme scheme) {
       foregroundColor: scheme.onPrimary,
       elevation: 3,
       shape: const StadiumBorder(),
+      extendedPadding:
+          const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
     ),
     chipTheme: base.chipTheme.copyWith(
-      shape: const StadiumBorder(),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.chip)),
       side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+      border:
+          OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.field)),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sheet)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      shape: RoundedRectangleBorder(
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(AppRadius.sheet))),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
@@ -314,4 +458,47 @@ ThemeData _finish(ThemeData base, ColorScheme scheme) {
       TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
     }),
   );
+}
+
+/// App-shell resolution: one ThemeData per slot, honouring the appearance
+/// id, the accent and (Android 12+) an optional Material You scheme.
+/// AMOLED always uses true blacks and ignores dynamic colour.
+({ThemeData light, ThemeData dark}) appThemes({
+  required String appearance,
+  required String accent,
+  ColorScheme? lightDynamic,
+  ColorScheme? darkDynamic,
+}) {
+  ThemeData light() =>
+      buildAppTheme(dark: false, accent: accent, scheme: lightDynamic);
+  ThemeData dark() =>
+      buildAppTheme(dark: true, accent: accent, scheme: darkDynamic);
+  ThemeData amoled() => buildAppTheme(dark: true, amoled: true, accent: accent);
+  switch (appearance) {
+    case 'light':
+      final t = light();
+      return (light: t, dark: t);
+    case 'amoled':
+      final t = amoled();
+      return (light: t, dark: t);
+    case 'system':
+      return (light: light(), dark: dark());
+    case 'dark':
+    default:
+      final t = dark();
+      return (light: t, dark: t);
+  }
+}
+
+ThemeMode themeModeFor(String appearance) {
+  switch (appearance) {
+    case 'light':
+      return ThemeMode.light;
+    case 'dark':
+    case 'amoled':
+      return ThemeMode.dark;
+    case 'system':
+    default:
+      return ThemeMode.system;
+  }
 }

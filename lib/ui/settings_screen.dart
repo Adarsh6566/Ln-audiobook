@@ -60,19 +60,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             const _Section('Look and feel', Icons.palette_outlined),
-            const Text('Catppuccin colours with slender Gilda titles. '
-                'Paper is the original warm look and follows day/night.'),
+            const Text('Midnight Ink is the default: calm and low-glare for '
+                'listening in bed.'),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'system', label: Text('System')),
+                ButtonSegment(value: 'dark', label: Text('Dark')),
+                ButtonSegment(value: 'light', label: Text('Light')),
+                ButtonSegment(value: 'amoled', label: Text('AMOLED')),
+              ],
+              selected: {_s.settings.appearance},
+              onSelectionChanged: (v) =>
+                  _s.settings.update(appearance: v.first),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final t in appThemeOptions)
+                for (final a in accentOptions)
                   ChoiceChip(
-                    label: Text(t.name),
-                    selected: _s.settings.theme == t.id,
+                    label: Text(a.name),
+                    selected: _s.settings.accent == a.id,
                     onSelected: (v) {
-                      if (v) _s.settings.update(theme: t.id);
+                      if (v) _s.settings.update(accent: a.id);
+                    },
+                  ),
+              ],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Match my phone colours'),
+              subtitle: const Text(
+                  'Material You on Android 12+. Off keeps the brand look.'),
+              value: _s.settings.dynamicColor,
+              onChanged: (v) => _s.settings.update(dynamicColor: v),
+            ),
+            const _Section('Reading', Icons.menu_book_outlined),
+            const Text('Reader text face and background. '
+                'Applies on the reading screen.'),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: _s.settings.readerFont,
+              decoration: const InputDecoration(labelText: 'Text face'),
+              items: [
+                for (final f in readerFontOptions)
+                  DropdownMenuItem(value: f.id, child: Text(f.name)),
+              ],
+              onChanged: (v) {
+                if (v != null) _s.settings.update(readerFont: v);
+              },
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in readerBackgroundOptions)
+                  ChoiceChip(
+                    label: Text(p.name),
+                    selected: _s.settings.readerBackground == p.id,
+                    onSelected: (v) {
+                      if (v) _s.settings.update(readerBackground: p.id);
                     },
                   ),
               ],

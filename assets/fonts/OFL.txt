@@ -1,0 +1,12 @@
+Fonts bundled in this folder are all SIL Open Font License 1.1.
+Full licence text for each family lives in the google/fonts repository
+(github.com/google/fonts/tree/main/ofl/<family>/OFL.txt).
+
+- Fraunces (display) — github.com/google/fonts/tree/main/ofl/fraunces
+- Inter (UI) — github.com/google/fonts/tree/main/ofl/inter
+- Literata (reading default) — github.com/google/fonts/tree/main/ofl/literata
+- Source Serif 4 (reading alternate) — github.com/google/fonts/tree/main/ofl/sourceserif4
+- Atkinson Hyperlegible (dyslexia-friendly) — github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible
+- JetBrains Mono (log/numbers) — github.com/google/fonts/tree/main/ofl/jetbrainsmono
+- Noto Sans Telugu (UI Telugu fallback) — github.com/google/fonts/tree/main/ofl/notosanstelugu
+- Noto Serif Telugu (reading Telugu) — github.com/google/fonts/tree/main/ofl/notoseriftelugu
