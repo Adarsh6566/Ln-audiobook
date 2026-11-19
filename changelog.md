@@ -5,6 +5,14 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Home header fix + library count (user to verify on device)
+- `LibraryScreen`: `SliverAppBar.large` → pinned single-row `SliverAppBar`,
+  so the Audiobook title sits left on the same row as the Voice Lab and
+  Settings icons instead of dropping below them. "Your library" section
+  now shows the book count.
+- Not verified by dev (no `flutter analyze` / `flutter test` this round
+  per owner request) — hot reload is enough for this one.
+
 ### 2026-11-20 — Catppuccin themes + Gilda Display titles (user to verify on device)
 - New look: 5 themes in `lib/ui/theme.dart` — Catppuccin Mocha (default),
   Macchiato, Frappé, Latte, plus the original warm Paper (still follows

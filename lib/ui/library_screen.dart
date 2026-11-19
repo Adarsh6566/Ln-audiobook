@@ -39,7 +39,8 @@ class LibraryScreen extends StatelessWidget {
           final books = s.library.books;
           return CustomScrollView(
             slivers: [
-              SliverAppBar.large(
+              SliverAppBar(
+                pinned: true,
                 title: const Text('Audiobook'),
                 actions: [
                   IconButton(
@@ -69,7 +70,7 @@ class LibraryScreen extends StatelessWidget {
                     const _EmptyLibrary()
                   else ...[
                     _ContinueCard(book: books.first),
-                    const _SectionLabel('Your library'),
+                    _SectionLabel('Your library · ${books.length}'),
                     for (final book in books) _BookTile(book: book),
                   ],
                 ]),
