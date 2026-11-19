@@ -149,8 +149,7 @@ class _StripInfo {
   final bool busy;
   final _Kind kind;
 
-  const _StripInfo(this.text, {this.busy = false, required _Kind kind})
-      : kind = kind;
+  const _StripInfo(this.text, {this.busy = false, required this.kind});
 
   bool get isError => kind == _Kind.error;
 

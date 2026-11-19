@@ -8,9 +8,9 @@ import '../reader/utterances.dart';
 import '../services/app_services.dart';
 import '../text/sentences.dart';
 import '../text/telugu.dart';
+import 'audio_lab_screen.dart';
 import 'chapter_status.dart';
 import 'playback_log_screen.dart';
-import 'settings_screen.dart';
 import 'theme.dart';
 import 'widgets/sentence_text.dart';
 import 'widgets/speed_sheet.dart';
@@ -266,7 +266,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         TextSettingsSheet.show(context);
       case 'voice':
         Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const SettingsScreen()));
+            MaterialPageRoute(builder: (_) => const AudioLabScreen()));
       case 'continuous':
         _reader.setContinuous(!book.continuous);
       case 'keys':
@@ -447,7 +447,7 @@ class _VoiceHint extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                MaterialPageRoute(builder: (_) => const AudioLabScreen())),
             child: const Text('Voices'),
           ),
         ]),
@@ -631,7 +631,7 @@ class _QuickActions extends StatelessWidget {
               onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => const SettingsScreen())),
+                      builder: (_) => const AudioLabScreen())),
             ),
             const SizedBox(width: 8),
             IconButton(

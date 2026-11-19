@@ -5,6 +5,20 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Audio Lab: all audio in one place (user to verify on device)
+- NEW `lib/ui/audio_lab_screen.dart`: Voices (download/select/remove/
+  custom HF link), CPU threads, speed benchmark with live playback,
+  generated-audio files with a confirm-before-clear dialog. Benchmark
+  numbers use the mono face.
+- `lib/ui/voice_lab_screen.dart` deleted (merged into Audio Lab).
+  Settings keeps a single "Audio Lab" entry; its old voice/thread/
+  clear-audio sections are gone (site patterns stay under Storage).
+- Entry points rewired: shelf header button (tune icon, "Audio Lab"),
+  reader overflow Voice item, VoiceHint button, quick-action voice chip.
+- `dart analyze` clean: 0 errors, 0 warnings (remaining hits are
+  pre-existing info-level SDK deprecation notices).
+- Hot reload should be enough (no pubspec/asset changes).
+
 ### 2026-11-20 — Reader pass 2: scrubber, speed sheet, quick actions (user to verify on device)
 - Chapter scrubber replaces the thin progress bar: sentence ticks,
   position count, floating preview of the sentence under the thumb while

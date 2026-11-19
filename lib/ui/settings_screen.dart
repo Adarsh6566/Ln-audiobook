@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../services/app_services.dart';
+import 'audio_lab_screen.dart';
 import 'background_play_card.dart';
 import 'playback_log_screen.dart';
 import 'theme.dart';
-import 'voice_picker.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -38,26 +38,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           children: [
             const _Section('Narrator voice', Icons.record_voice_over_rounded),
-            const Text('Tap a voice to download it, tap again to use it. '
-                'Try them in the Voice Lab.'),
-            const SizedBox(height: 8),
-            const VoicePicker(),
-            const SizedBox(height: 16),
-            const Text('CPU threads for the voice. More is usually faster; '
-                'try the Voice Lab to compare on your phone.'),
-            const SizedBox(height: 8),
-            SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 1, label: Text('1')),
-                ButtonSegment(value: 2, label: Text('2')),
-                ButtonSegment(value: 4, label: Text('4')),
-                ButtonSegment(value: 6, label: Text('6')),
-              ],
-              selected: {_s.settings.threads},
-              onSelectionChanged: (v) async {
-                await _s.settings.update(threads: v.first);
-                _s.voice.setThreads(v.first);
-              },
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.tune),
+              title: const Text('Audio Lab'),
+              subtitle: const Text('Voices, speed benchmark, audio files'),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const AudioLabScreen())),
             ),
             const _Section('Look and feel', Icons.palette_outlined),
             const Text('Midnight Ink is the default: calm and low-glare for '
@@ -189,17 +178,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ]),
             const _Section('Storage', Icons.storage_rounded),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.delete_sweep_outlined),
-              title: const Text('Clear generated audio'),
-              subtitle: const Text('It is regenerated when needed'),
-              onTap: () async {
-                await _s.reader.close();
-                await _s.library.deleteAudio();
-                _snack('Generated audio cleared');
-              },
-            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.bookmark_remove_outlined),

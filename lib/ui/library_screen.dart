@@ -8,6 +8,7 @@ import '../library/library.dart';
 import '../reader/reader_controller.dart';
 import '../services/app_services.dart';
 import 'add_link_screen.dart';
+import 'audio_lab_screen.dart';
 import 'background_play_card.dart';
 import 'book_index_screen.dart';
 import 'chapter_status.dart';
@@ -17,7 +18,6 @@ import 'reader_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'voice_card.dart';
-import 'voice_lab_screen.dart';
 import 'widgets/book_cover.dart';
 import 'widgets/kind_chip.dart';
 import 'widgets/mini_player.dart';
@@ -47,12 +47,12 @@ class LibraryScreen extends StatelessWidget {
                 title: const Text('Audiobook'),
                 actions: [
                   IconButton(
-                    tooltip: 'Voice Lab',
-                    icon: const Icon(Icons.graphic_eq),
+                    tooltip: 'Audio Lab',
+                    icon: const Icon(Icons.tune),
                     onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => const VoiceLabScreen())),
+                            builder: (_) => const AudioLabScreen())),
                   ),
                   IconButton(
                     tooltip: 'Settings',

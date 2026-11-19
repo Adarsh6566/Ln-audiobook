@@ -35,7 +35,7 @@ The single owner (the code and docs refer to "your phone", "ColorOS", Telugu con
 | Chrome → Share → Audiobook opens Add web link | Working on Android (code); **unverified** here | `MainActivity.kt`, `services/share_intents.dart` |
 | Background/screen-off playback (foreground media service, notification controls, audio focus, battery-optimisation card) | Implemented; effectiveness is phone-dependent and **not verifiable from the repo** | `main.dart`, `services/background_play.dart`, `ui/background_play_card.dart` |
 | Playback log (diagnoses "why did it stop") | Working | `services/playback_log.dart` |
-| Voice Lab (speed benchmark) | Working | `ui/voice_lab_screen.dart`, `bench/` |
+| Voice Lab (speed benchmark) | Working | `ui/audio_lab_screen.dart`, `bench/` |
 | Settings: voice, threads, speed, continue-to-next, text size, API key (secure storage), clear audio, forget site patterns | Working | `ui/settings_screen.dart` |
 
 ## User workflows
