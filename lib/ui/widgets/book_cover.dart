@@ -407,12 +407,24 @@ class BookCover extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // Motif art fills the top 60%.
-          Positioned.fill(
-            bottom: height * 0.4,
-            child: _vectorArt(motif, seed) ??
-                CustomPaint(painter: _MotifPainter(motif, palette)),
-          ),
+          if (!titlesOn)
+            // Monogram composition: the art goes full-bleed and quiet so
+            // the big initial sits cleanly in the middle instead of
+            // colliding with a half-height motif.
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0.45,
+                child: _vectorArt(motif, seed) ??
+                    CustomPaint(painter: _MotifPainter(motif, palette)),
+              ),
+            )
+          else
+            // Motif art fills the top 60%; the title zone stays calm.
+            Positioned.fill(
+              bottom: height * 0.4,
+              child: _vectorArt(motif, seed) ??
+                  CustomPaint(painter: _MotifPainter(motif, palette)),
+            ),
           // Spine hint: darker strip on the left edge.
           Positioned(
             left: 0,

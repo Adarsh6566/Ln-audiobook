@@ -5,6 +5,11 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Monogram composition fix (user to verify on device)
+- Titles-off covers recomposed: art goes full-bleed and quiet
+  (45%), monogram centered on top. No more motif/initial collisions.
+- Full restart (R). Check with Titles on AND off.
+
 ### 2026-11-20 — Round 2 complete: shelf + reader rework banked
 - Shelf: status chips, Filter & sort sheet, search, 96dp rows with
   monograms + meta lines, hero/carousel, FAB collapse + padding,
