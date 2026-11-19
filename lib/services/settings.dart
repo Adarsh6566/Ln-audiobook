@@ -43,6 +43,14 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   /// Whether the first-run onboarding has been finished or skipped.
   bool onboarded = false;
 
+  /// Shelf sort order: 'recent', 'title' or 'progress'.
+  String shelfSort = 'recent';
+
+  /// Reader text tuning (see the reader text-settings sheet).
+  double lineSpacing = 1.0;
+  bool wideMargins = false;
+  double highlightStrength = 1.0;
+
   /// Size of the chapter text on the reading screen.
   double textSize = 18;
 
@@ -71,6 +79,20 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         s.dynamicColor = json['dynamicColor'] as bool? ?? s.dynamicColor;
         s.coverTitles = json['coverTitles'] as bool? ?? s.coverTitles;
         s.onboarded = json['onboarded'] as bool? ?? s.onboarded;
+        final savedSort = json['shelfSort'] as String?;
+        if (savedSort == 'recent' ||
+            savedSort == 'title' ||
+            savedSort == 'progress') {
+          s.shelfSort = savedSort!;
+        }
+        s.lineSpacing =
+            ((json['lineSpacing'] as num?)?.toDouble() ?? s.lineSpacing)
+                .clamp(0.8, 1.4);
+        s.wideMargins = json['wideMargins'] as bool? ?? s.wideMargins;
+        s.highlightStrength =
+            ((json['highlightStrength'] as num?)?.toDouble() ??
+                    s.highlightStrength)
+                .clamp(0.5, 1.5);
         final savedFont = json['readerFont'] as String?;
         if (savedFont != null && savedFont.isNotEmpty) {
           s.readerFont = savedFont;
@@ -130,6 +152,10 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     String? readerBackground,
     bool? coverTitles,
     bool? onboarded,
+    String? shelfSort,
+    double? lineSpacing,
+    bool? wideMargins,
+    double? highlightStrength,
   }) async {
     this.textSize = (textSize ?? this.textSize).clamp(14, 30).toDouble();
     this.threads = threads ?? this.threads;
@@ -151,6 +177,13 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
             : readerBackground;
     this.coverTitles = coverTitles ?? this.coverTitles;
     this.onboarded = onboarded ?? this.onboarded;
+    this.shelfSort = (shelfSort == null || shelfSort.isEmpty)
+        ? this.shelfSort
+        : shelfSort;
+    this.lineSpacing = (lineSpacing ?? this.lineSpacing).clamp(0.8, 1.4);
+    this.wideMargins = wideMargins ?? this.wideMargins;
+    this.highlightStrength =
+        (highlightStrength ?? this.highlightStrength).clamp(0.5, 1.5);
     await _save();
   }
 
@@ -182,6 +215,10 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'readerBackground': readerBackground,
       'coverTitles': coverTitles,
       'onboarded': onboarded,
+      'shelfSort': shelfSort,
+      'lineSpacing': lineSpacing,
+      'wideMargins': wideMargins,
+      'highlightStrength': highlightStrength,
       'customVoices': [for (final v in customVoices) voiceToJson(v)],
     }));
     notifyListeners();
