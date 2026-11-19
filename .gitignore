@@ -49,7 +49,36 @@ app.*.map.json
 
 # Packaged release builds
 /release/
+*.apk
+*.aab
 
 /android/build/
 /android/.kotlin/
+
+# Machine-local and secrets (never commit).
+# android/.gitignore already covers local.properties / key.properties /
+# keystores inside android/; these root rules are a safety net.
+android/local.properties
+android/key.properties
+**/*.keystore
+**/*.jks
+.env
+*.env
+google-services.json
+GoogleService-Info.plist
+
+# Downloaded voice models and runtime downloads (never commit).
+# The only voice data that ships in the repo is assets/espeak-ng-data-en.zip.
+# Voice packs (*.onnx, archives) are downloaded on demand at runtime.
+/voices/
+**/*.onnx
+**/*.onnx.json
+*.tar.bz2
+/test-assets/
+
+# Legacy Flutter plugins file (alongside .flutter-plugins-dependencies above)
+.flutter-plugins
+
+# Windows thumbnails
+Thumbs.db
 
