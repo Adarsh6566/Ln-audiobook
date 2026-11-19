@@ -5,6 +5,17 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Transparent grid menu + single titles (user to verify on device)
+- Grid ⋯ is now bare grey dots in the top-right corner, no scrim, no
+  padding. Generated covers take `showTitle: false` in grid so the
+  title appears exactly once (in the overlay bar, not doubled in the
+  art). Real covers unchanged.
+- NOTE: if the filter toolbar / toggle are missing on the phone, the
+  running build is stale — hot reload keeps the old build when pressed
+  mid-edit or on a compile error. Do a FULL restart (R) after every
+  push I announce. From here on I will say explicitly when to reload.
+- `dart analyze lib test`: 0 errors, 0 warnings.
+
 ### 2026-11-20 — Shelf toolbar, grid menus, one-line titles (user to verify on device)
 - The filter row no longer scrolls: fixed toolbar under the app bar,
   filter button (bottom sheet with All + kinds) on the left, grid/list

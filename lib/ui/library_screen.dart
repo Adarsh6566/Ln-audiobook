@@ -285,24 +285,19 @@ class _GridTile extends StatelessWidget {
                       kind: book.kind.name,
                       width: w,
                       radius: 0,
-                      coverFile: file),
+                      coverFile: file,
+                      showTitle: false),
                   Positioned(
-                    top: 4,
-                    right: 4,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        shape: BoxShape.circle,
-                      ),
-                      child: PopupMenuButton<String>(
-                        icon: const Icon(Icons.more_vert,
-                            size: 20, color: Colors.white),
-                        tooltip: 'Book options',
-                        padding: EdgeInsets.zero,
-                        onSelected: (action) =>
-                            handleBookAction(context, book, action),
-                        itemBuilder: (_) => bookMenuItems(book),
-                      ),
+                    top: 0,
+                    right: 0,
+                    child: PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_vert,
+                          size: 20, color: Colors.grey),
+                      tooltip: 'Book options',
+                      padding: EdgeInsets.zero,
+                      onSelected: (action) =>
+                          handleBookAction(context, book, action),
+                      itemBuilder: (_) => bookMenuItems(book),
                     ),
                   ),
                   // Real covers carry their own titles; generated art gets
