@@ -5,6 +5,16 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Titles back on covers, bar removed (user to verify on device)
+- Reverted: grid tiles are pure cover art again (title drawn in the
+  safe zone, 4 lines max) + corner ⋯ + dark-blue bottom-edge progress.
+  No overlay bar anywhere, so no bar-position disputes. `showTitle`
+  removed again.
+- App-bar restructure (toolbar under the header) verified compiling.
+- FULL restart (R) required — hot reload cannot be trusted across
+  these structural edits.
+- `dart analyze lib test`: 0 errors, 0 warnings.
+
 ### 2026-11-20 — Transparent grid menu + single titles (user to verify on device)
 - Grid ⋯ is now bare grey dots in the top-right corner, no scrim, no
   padding. Generated covers take `showTitle: false` in grid so the

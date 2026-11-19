@@ -100,10 +100,6 @@ class BookCover extends StatelessWidget {
   /// Saved cover image, or null for generated art.
   final File? coverFile;
 
-  /// Draw the title in the art's safe zone. Grid tiles show the title in
-  /// the overlay bar instead, so they switch this off (no doubled titles).
-  final bool showTitle;
-
   const BookCover(
       {super.key,
       required this.title,
@@ -111,8 +107,7 @@ class BookCover extends StatelessWidget {
       this.width = 56,
       this.radius = AppRadius.cover,
       this.aspect = 1.5,
-      this.coverFile,
-      this.showTitle = true});
+      this.coverFile});
 
   @override
   Widget build(BuildContext context) {
@@ -182,13 +177,12 @@ class BookCover extends StatelessWidget {
             bottom: 0,
             child: Container(width: 2, color: Colors.black.withValues(alpha: 0.25)),
           ),
-          // Title in the safe zone (off when an overlay bar shows it).
-          if (showTitle)
-            Positioned(
-              left: width * 0.1,
-              right: width * 0.1,
-              bottom: height * 0.06,
-              top: height * 0.58,
+          // Title in the safe zone.
+          Positioned(
+            left: width * 0.1,
+            right: width * 0.1,
+            bottom: height * 0.06,
+            top: height * 0.58,
             child: Center(
               child: Text(
                 title,

@@ -41,6 +41,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget build(BuildContext context) {
     final s = AppServices.instance;
     return Scaffold(
+      appBar: AppBar(
+        title: const Text('Audiobook'),
+        actions: [
+          IconButton(
+            tooltip: 'Voice Lab',
+            icon: const Icon(Icons.graphic_eq),
+            onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const VoiceLabScreen())),
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const SettingsScreen())),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddMenu(context),
         icon: const Icon(Icons.add),
@@ -66,28 +87,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               Expanded(
                 child: CustomScrollView(
                   slivers: [
-              SliverAppBar(
-                pinned: true,
-                title: const Text('Audiobook'),
-                actions: [
-                  IconButton(
-                    tooltip: 'Voice Lab',
-                    icon: const Icon(Icons.graphic_eq),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const VoiceLabScreen())),
-                  ),
-                  IconButton(
-                    tooltip: 'Settings',
-                    icon: const Icon(Icons.settings_outlined),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const SettingsScreen())),
-                  ),
-                ],
-              ),
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(16, 0, 16, _grid ? 0 : 104),
                 sliver: SliverList.list(children: [
@@ -244,26 +243,11 @@ class _GridTile extends StatelessWidget {
 
   const _GridTile({required this.book});
 
-  static IconData _kindIcon(String kind) {
-    switch (kind) {
-      case 'web':
-        return Icons.language;
-      case 'epub':
-        return Icons.menu_book_outlined;
-      case 'pdf':
-        return Icons.picture_as_pdf_outlined;
-      case 'photos':
-        return Icons.photo_outlined;
-      default:
-        return Icons.book_outlined;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final progress = _bookProgress(book);
-    // Sharp square tile: square art, title riding on an 80% black bar
-    // overlapping the bottom, progress as a thin line on the bottom edge.
+    // Paperback 2:3 tile. The title lives in the cover art; the only
+    // overlays are the corner menu and the progress edge line.
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
@@ -274,7 +258,6 @@ class _GridTile extends StatelessWidget {
           builder: (c, constraints) {
             final w = constraints.maxWidth;
             final file = AppServices.instance.library.coverFile(book);
-            // Paperback 2:3 tile; the title bar overlaps the art.
             return SizedBox(
               width: w,
               height: w * 1.5,
@@ -285,8 +268,7 @@ class _GridTile extends StatelessWidget {
                       kind: book.kind.name,
                       width: w,
                       radius: 0,
-                      coverFile: file,
-                      showTitle: false),
+                      coverFile: file),
                   Positioned(
                     top: 0,
                     right: 0,
@@ -298,37 +280,6 @@ class _GridTile extends StatelessWidget {
                       onSelected: (action) =>
                           handleBookAction(context, book, action),
                       itemBuilder: (_) => bookMenuItems(book),
-                    ),
-                  ),
-                  // Real covers carry their own titles; generated art gets
-                  // the overlay bar.
-                  if (file == null)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: progress == null ? 0 : 3,
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.8),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(book.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    height: 1.2)),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(_kindIcon(book.kind.name),
-                              size: 16,
-                              color:
-                                  Colors.white.withValues(alpha: 0.85)),
-                        ],
-                      ),
                     ),
                   ),
                   Positioned(
