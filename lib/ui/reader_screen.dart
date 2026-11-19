@@ -123,6 +123,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
         // Reader backgrounds are independent of the app theme.
         final palette = readerPaletteFor(settings.readerBackground);
         final base = Theme.of(context);
+        // Wide desktop/tablet layout (this is the Windows path): the
+        // breakpoint comes from width only, never from the platform.
+        final wide = MediaQuery.sizeOf(context).width >= 840;
         return Theme(
           data: base.copyWith(
             scaffoldBackgroundColor: palette.background,
@@ -153,11 +156,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 ],
               ),
               actions: [
-                IconButton(
-                  tooltip: 'Chapters',
-                  icon: const Icon(Icons.list),
-                  onPressed: book == null ? null : () => _showChapters(context),
-                ),
+                // Narrow layout only: on wide screens the chapter list is
+                // always visible in the left pane.
+                if (!wide)
+                  IconButton(
+                    tooltip: 'Chapters',
+                    icon: const Icon(Icons.list),
+                    onPressed: book == null ? null : () => _showChapters(context),
+                  ),
                 if (book != null)
                   PopupMenuButton<String>(
                     onSelected: (v) => _onMenu(context, v, book),
@@ -212,29 +218,104 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   ),
               ],
             ),
-            body: Column(
-              children: [
-                const StatusStrip(),
-                _VoiceHint(reader: _reader),
-                Expanded(
-                  child: ch == null
-                      ? const Center(child: CircularProgressIndicator())
-                      : NotificationListener<UserScrollNotification>(
-                          onNotification: (_) {
-                            _userScrolledAt = DateTime.now();
-                            return false;
-                          },
-                          child: _chapterText(context, ch, palette.text),
-                        ),
-                ),
-                if (ch != null && _recentlyScrolledAway())
-                  _BackToCurrent(onTap: _backToCurrent),
-              ],
+            body: LayoutBuilder(
+              builder: (context, constraints) {
+                // Narrow phone layout, pixel-identical to before.
+                if (constraints.maxWidth < 840 || book == null) {
+                  return _readingColumn(context, ch, palette.text);
+                }
+                // Wide layout: fixed-width chapter list on the left, the
+                // unchanged reading column on the right. Both rebuild from
+                // the same outer ReaderController ListenableBuilder.
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _chapterPane(context, book),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                        child: _readingColumn(context, ch, palette.text)),
+                  ],
+                );
+              },
             ),
             bottomNavigationBar: _Controls(reader: _reader),
           ),
         );
       },
+    );
+  }
+
+  /// The reading column: status, voice hint, chapter text, back-to-current
+  /// pill. Shared unchanged by the phone and wide layouts.
+  Widget _readingColumn(
+      BuildContext context, LoadedChapter? ch, Color textColor) {
+    return Column(
+      children: [
+        const StatusStrip(),
+        _VoiceHint(reader: _reader),
+        Expanded(
+          child: ch == null
+              ? const Center(child: CircularProgressIndicator())
+              : NotificationListener<UserScrollNotification>(
+                  onNotification: (_) {
+                    _userScrolledAt = DateTime.now();
+                    return false;
+                  },
+                  child: _chapterText(context, ch, textColor),
+                ),
+        ),
+        if (ch != null && _recentlyScrolledAway())
+          _BackToCurrent(onTap: _backToCurrent),
+      ],
+    );
+  }
+
+  /// Fixed-width chapter list for the wide layout. Same rows and same
+  /// tap flow (confirmSwitch + listenTo) as the phone bottom sheet.
+  Widget _chapterPane(BuildContext context, Book book) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: 320,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              'Chapters (${book.chapters.length})',
+              style: theme.textTheme.titleSmall,
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: book.chapters.length,
+              itemBuilder: (c, i) {
+                final status = chapterStatus(book, i, _reader);
+                return ListTile(
+                  leading: Text('${i + 1}'),
+                  title: Text(book.chapters[i].title,
+                      style: book.chapters[i].skippable
+                          ? TextStyle(color: Theme.of(c).disabledColor)
+                          : null),
+                  subtitle: status == null ? null : Text(status),
+                  selected: i == book.chapterIndex,
+                  onTap: () async {
+                    // Same flow as the bottom-sheet rows, minus the pop:
+                    // the chapter playing carries on; others start at their
+                    // bookmark, after asking if something is playing.
+                    if (_reader.isCurrent(book, i)) return;
+                    if (!await confirmSwitch(
+                        context, book.chapters[i].title)) {
+                      return;
+                    }
+                    await _reader.listenTo(book, i);
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -5,6 +5,13 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Batch 2 streams O + W landed
+- Book index: ⋯ overflow (Rename / generated cover / Remove),
+  pops to shelf on Remove.
+- Reader: two-pane at ≥840dp (320dp chapter list, phone layout
+  untouched, Chapters button hidden on wide).
+- `dart analyze`: 0 errors, 0 warnings on both.
+
 ### 2026-11-20 — Redesign batch 1 complete: 7 streams (FULL RESTART + test pass)
 All `dart analyze` clean (0 errors, 0 warnings), no logic/model
 changes except one `onboarded` flag. See REDESIGN_TESTS.md batch 1

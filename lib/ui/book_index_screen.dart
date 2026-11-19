@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../library/library.dart';
 import '../services/app_services.dart';
 import 'chapter_status.dart';
+import 'library_screen.dart';
 import 'reader_screen.dart';
 import 'widgets/book_cover.dart';
 import 'widgets/kind_chip.dart';
@@ -94,6 +95,27 @@ class _BookIndexScreenState extends State<BookIndexScreen> {
               icon: const Icon(Icons.my_location),
               onPressed: _jumpToCurrent,
             ),
+          // Shared shelf menu (rename / generated cover / remove). The
+          // library_screen import cycles back to this file, which analyzes
+          // clean and matches the existing pattern (library_screen already
+          // imports this file for the same helpers in reverse).
+          PopupMenuButton<String>(
+            tooltip: 'Book options',
+            onSelected: (action) async {
+              await handleBookAction(context, _book, action);
+              if (!context.mounted) return;
+              if (action == 'delete' &&
+                  !AppServices.instance.library.books
+                      .any((b) => b.id == _book.id)) {
+                Navigator.pop(context);
+                return;
+              }
+              // The AppBar title lives outside the ListenableBuilder below,
+              // so repaint it after a rename or cover change.
+              setState(() {});
+            },
+            itemBuilder: (_) => bookMenuItems(_book),
+          ),
         ],
       ),
       // The player's own state too: pausing from the lock screen or a

@@ -47,12 +47,16 @@ spot-check Windows desktop where noted.
 - [x] G: Onboarding LANDED (3 steps, skip, shows once, empty shelf
       kept for afterwards)
 
-## Batch 2 — not started
-- [ ] Bottom NavigationBar (Shelf/Add/Settings) + mini-player docking
-- [ ] Lock-screen art + notification actions on device
-- [ ] Scrubber drag on long chapters; sustained perf (no jank in
-      Reader while isolate synthesises)
-- [ ] Windows two-pane Reader; keyboard legend
-- [ ] First-page-as-cover (needs pdfrx decision + Dev Mode check)
-- [ ] Telugu Book flag + shelf Telugu chip
-- [ ] Widget + golden tests (EN + TE, 1.0x/2.0x), smoke test green
+## Batch 2 — in progress (7 streams; P0 #1/#2 parked for lawyer)
+- [ ] N: Bottom NavigationBar (Shelf/Add/Settings) + mini-player
+      docking + shelf Telugu chip
+- [x] O: Book index overflow menu LANDED (Rename / generated /
+      Remove via shared helpers; pops to shelf on Remove)
+- [ ] L: Lock-screen art + notification actions (audit + wire,
+      device check by owner)
+- [x] W: Windows two-pane Reader LANDED (>=840dp chapter pane;
+      phone layout untouched; Chapters button hidden on wide)
+- [ ] P: PDF first-page cover via pdfrx (owner must confirm Windows
+      Dev Mode + successful build)
+- [ ] T: Telugu Book flag (compat-tested) + detection at import
+- [ ] Q: Widget + golden tests (EN + TE, 1.0x/2.0x), smoke test green
