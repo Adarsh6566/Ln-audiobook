@@ -54,8 +54,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
           final visible = _kind == null
               ? books
               : books.where((b) => b.kind.name == _kind).toList();
-          return CustomScrollView(
-            slivers: [
+          return Column(
+            children: [
+              if (books.isNotEmpty)
+                _ShelfToolbar(
+                  filter: _kind,
+                  onFilter: () => _showFilterSheet(context),
+                  grid: _grid,
+                  onToggleView: () => setState(() => _grid = !_grid),
+                ),
+              Expanded(
+                child: CustomScrollView(
+                  slivers: [
               SliverAppBar(
                 pinned: true,
                 title: const Text('Audiobook'),
@@ -87,12 +97,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     const _EmptyLibrary()
                   else ...[
                     _ContinueCard(book: books.first),
-                    _KindFilter(
-                      selected: _kind,
-                      onSelect: (v) => setState(() => _kind = v),
-                      grid: _grid,
-                      onToggleView: () => setState(() => _grid = !_grid),
-                    ),
                     if (!_grid) ...[
                       _SectionLabel('Your library · ${visible.length}'),
                       if (visible.isEmpty)
@@ -122,66 +126,98 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           ),
                         ),
                 ),
+                  ],
+                ),
+              ),
             ],
           );
         },
       ),
     );
   }
+
+  void _showFilterSheet(BuildContext context) {
+    const kinds = ['web', 'epub', 'pdf', 'photos'];
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child:
+                  Text('Show', style: Theme.of(context).textTheme.titleLarge),
+            ),
+            RadioListTile<String?>(
+              title: const Text('All books'),
+              value: null,
+              groupValue: _kind,
+              onChanged: (v) {
+                setState(() => _kind = v);
+                Navigator.pop(c);
+              },
+            ),
+            for (final k in kinds)
+              RadioListTile<String?>(
+                title: Text(kindLabel(k)),
+                secondary: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                      color: kindColor(k), shape: BoxShape.circle),
+                ),
+                value: k,
+                groupValue: _kind,
+                onChanged: (v) {
+                  setState(() => _kind = v);
+                  Navigator.pop(c);
+                },
+              ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-/// Kind filter chips with the grid/list toggle riding at the end.
-class _KindFilter extends StatelessWidget {
-  final String? selected;
-  final ValueChanged<String?> onSelect;
+/// Fixed toolbar under the app bar: filter on the left, view toggle on
+/// the right. It never scrolls away with the shelf.
+class _ShelfToolbar extends StatelessWidget {
+  final String? filter;
+  final VoidCallback onFilter;
   final bool grid;
   final VoidCallback onToggleView;
 
-  const _KindFilter({
-    required this.selected,
-    required this.onSelect,
+  const _ShelfToolbar({
+    required this.filter,
+    required this.onFilter,
     required this.grid,
     required this.onToggleView,
   });
 
   @override
   Widget build(BuildContext context) {
-    const kinds = ['web', 'epub', 'pdf', 'photos'];
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            ChoiceChip(
-              label: const Text('All'),
-              selected: selected == null,
-              onSelected: (_) => onSelect(null),
-            ),
-            for (final k in kinds) ...[
-              const SizedBox(width: 8),
-              ChoiceChip(
-                avatar: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                      color: kindColor(k), shape: BoxShape.circle),
-                ),
-                label: Text(kindLabel(k)),
-                selected: selected == k,
-                onSelected: (_) => onSelect(selected == k ? null : k),
-              ),
-            ],
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: grid ? 'List view' : 'Grid view',
-              icon: Icon(grid ? Icons.view_list : Icons.grid_view,
-                  color: scheme.primary),
-              onPressed: onToggleView,
-            ),
-          ],
-        ),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+      child: Row(
+        children: [
+          TextButton.icon(
+            onPressed: onFilter,
+            icon: const Icon(Icons.filter_list),
+            label:
+                Text(filter == null ? 'All books' : kindLabel(filter!)),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: grid ? 'List view' : 'Grid view',
+            icon: Icon(grid ? Icons.view_list : Icons.grid_view),
+            onPressed: onToggleView,
+          ),
+        ],
       ),
     );
   }
@@ -250,6 +286,25 @@ class _GridTile extends StatelessWidget {
                       width: w,
                       radius: 0,
                       coverFile: file),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        shape: BoxShape.circle,
+                      ),
+                      child: PopupMenuButton<String>(
+                        icon: const Icon(Icons.more_vert,
+                            size: 20, color: Colors.white),
+                        tooltip: 'Book options',
+                        padding: EdgeInsets.zero,
+                        onSelected: (action) =>
+                            handleBookAction(context, book, action),
+                        itemBuilder: (_) => bookMenuItems(book),
+                      ),
+                    ),
+                  ),
                   // Real covers carry their own titles; generated art gets
                   // the overlay bar.
                   if (file == null)
@@ -265,7 +320,7 @@ class _GridTile extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(book.title,
-                                maxLines: 2,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                     color: Colors.white,
@@ -293,8 +348,9 @@ class _GridTile extends StatelessWidget {
                               value: progress,
                               backgroundColor:
                                   Colors.white.withValues(alpha: 0.25),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                  Theme.of(context).colorScheme.primary),
+                              valueColor:
+                                  const AlwaysStoppedAnimation<Color>(
+                                      Color(0xFF1E40AF)),
                             ),
                     ),
                   ),
@@ -739,15 +795,9 @@ class _BookTile extends StatelessWidget {
                 ),
               ),
               PopupMenuButton<String>(
-                onSelected: (action) => _onMenu(context, action),
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  if (AppServices.instance.library.coverFile(book) != null)
-                    const PopupMenuItem(
-                        value: 'cover-generated',
-                        child: Text('Use generated cover')),
-                  const PopupMenuItem(value: 'delete', child: Text('Remove')),
-                ],
+                onSelected: (action) =>
+                    handleBookAction(context, book, action),
+                itemBuilder: (_) => bookMenuItems(book),
               ),
             ],
           ),
@@ -755,56 +805,67 @@ class _BookTile extends StatelessWidget {
       ),
     );
   }
+}
 
-  Future<void> _onMenu(BuildContext context, String action) async {
-    final s = AppServices.instance;
-    if (action == 'rename') {
-      final name = await _askName(context, book.title);
-      if (name != null && name.trim().isNotEmpty) {
-        book.title = name.trim();
-        await s.library.save();
-      }
-    } else if (action == 'cover-generated') {
-      await s.library.clearCover(book);
-    } else if (action == 'delete' && context.mounted) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text('Remove “${book.title}”?'),
-          content: const Text('Its saved chapters and audio are deleted. You '
-              'can add it again from any chapter link.'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(c, false),
-                child: const Text('Cancel')),
-            FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: const Text('Remove')),
-          ],
-        ),
-      );
-      if (ok == true) {
-        if (s.reader.book?.id == book.id) await s.reader.close();
-        await s.library.remove(book);
-      }
+/// Per-book options: rename, drop a custom cover, remove. Shared by the
+/// list tile and the grid tile's top-corner menu.
+List<PopupMenuEntry<String>> bookMenuItems(Book book) => [
+      const PopupMenuItem(value: 'rename', child: Text('Rename')),
+      if (AppServices.instance.library.coverFile(book) != null)
+        const PopupMenuItem(
+            value: 'cover-generated', child: Text('Use generated cover')),
+      const PopupMenuItem(value: 'delete', child: Text('Remove')),
+    ];
+
+Future<void> handleBookAction(
+    BuildContext context, Book book, String action) async {
+  final s = AppServices.instance;
+  if (action == 'rename') {
+    final name = await askBookName(context, book.title);
+    if (name != null && name.trim().isNotEmpty) {
+      book.title = name.trim();
+      await s.library.save();
     }
-  }
-
-  Future<String?> _askName(BuildContext context, String current) {
-    final controller = TextEditingController(text: current);
-    return showDialog<String>(
+  } else if (action == 'cover-generated') {
+    await s.library.clearCover(book);
+  } else if (action == 'delete' && context.mounted) {
+    final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Rename'),
-        content: TextField(controller: controller, autofocus: true),
+        title: Text('Remove “${book.title}”?'),
+        content: const Text('Its saved chapters and audio are deleted. You '
+            'can add it again from any chapter link.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
           FilledButton(
-              onPressed: () => Navigator.pop(c, controller.text),
-              child: const Text('Save')),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Remove')),
         ],
       ),
     );
+    if (ok == true) {
+      if (s.reader.book?.id == book.id) await s.reader.close();
+      await s.library.remove(book);
+    }
   }
+}
+
+Future<String?> askBookName(BuildContext context, String current) {
+  final controller = TextEditingController(text: current);
+  return showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Rename'),
+      content: TextField(controller: controller, autofocus: true),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+        FilledButton(
+            onPressed: () => Navigator.pop(c, controller.text),
+            child: const Text('Save')),
+      ],
+    ),
+  );
 }

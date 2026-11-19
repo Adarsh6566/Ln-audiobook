@@ -5,6 +5,16 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Shelf toolbar, grid menus, one-line titles (user to verify on device)
+- The filter row no longer scrolls: fixed toolbar under the app bar,
+  filter button (bottom sheet with All + kinds) on the left, grid/list
+  toggle on the right. Room to add sort/search there later.
+- Every grid tile gets its own top-corner ⋯ menu (Rename, Use
+  generated cover when set, Remove) via shared helpers; one-line
+  titles so bars stay uniform; progress line is dark blue.
+- `dart analyze lib test`: 0 errors, 0 warnings. Hot reload is
+  enough — but `git pull` first if your checkout is behind.
+
 ### 2026-11-20 — Paperback grid + real-cover plumbing (user to verify on device)
 - Grid tiles are paperback 2:3 again (art fills the tile, title bar
   overlaps, progress on the bottom edge). Pull latest + full restart —
