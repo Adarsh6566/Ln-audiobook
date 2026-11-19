@@ -49,19 +49,23 @@ class SentenceParagraph extends StatelessWidget {
       spans.add(TextSpan(text: '${paragraph.sentences[si]} ', style: style));
     }
     final isCurrent = _containsCurrent();
-    return Container(
-      decoration: isCurrent
-          ? BoxDecoration(
-              border: Border(
-                  left: BorderSide(color: extra.highlightBar, width: 3)),
-            )
-          : null,
-      padding: isCurrent ? const EdgeInsets.only(left: 9) : null,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: onTap,
-        child: Text.rich(
-          TextSpan(style: isHeading ? heading : base, children: spans),
+    // Raster cache: the whole chapter rebuilds on every sentence tick, but
+    // each paragraph keeps its own layer so only the spoken one repaints.
+    return RepaintBoundary(
+      child: Container(
+        decoration: isCurrent
+            ? BoxDecoration(
+                border: Border(
+                    left: BorderSide(color: extra.highlightBar, width: 3)),
+              )
+            : null,
+        padding: isCurrent ? const EdgeInsets.only(left: 9) : null,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          child: Text.rich(
+            TextSpan(style: isHeading ? heading : base, children: spans),
+          ),
         ),
       ),
     );

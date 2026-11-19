@@ -8,7 +8,6 @@ import '../library/library.dart';
 import '../reader/reader_controller.dart';
 import '../services/app_services.dart';
 import 'add_link_screen.dart';
-import 'audio_lab_screen.dart';
 import 'background_play_card.dart';
 import 'book_index_screen.dart';
 import 'chapter_status.dart';
@@ -18,13 +17,24 @@ import 'reader_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'voice_card.dart';
+import 'voice_lab_screen.dart';
 import 'widgets/book_cover.dart';
 import 'widgets/kind_chip.dart';
 import 'widgets/mini_player.dart';
 
 /// Home: what to continue, then your web novels and books, most recent first.
-class LibraryScreen extends StatelessWidget {
+class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
+
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> {
+  /// Kind filter, or null for everything. Telugu gets its own chip once
+  /// Book carries a language flag (open question; needs a model change).
+  String? _kind;
+  bool _grid = false;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +50,9 @@ class LibraryScreen extends StatelessWidget {
         listenable: Listenable.merge([s.library, s.reader]),
         builder: (context, _) {
           final books = s.library.books;
+          final visible = _kind == null
+              ? books
+              : books.where((b) => b.kind.name == _kind).toList();
           return CustomScrollView(
             slivers: [
               SliverAppBar(
@@ -47,12 +60,17 @@ class LibraryScreen extends StatelessWidget {
                 title: const Text('Audiobook'),
                 actions: [
                   IconButton(
-                    tooltip: 'Audio Lab',
-                    icon: const Icon(Icons.tune),
+                    tooltip: _grid ? 'List view' : 'Grid view',
+                    icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
+                    onPressed: () => setState(() => _grid = !_grid),
+                  ),
+                  IconButton(
+                    tooltip: 'Voice Lab',
+                    icon: const Icon(Icons.graphic_eq),
                     onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => const AudioLabScreen())),
+                            builder: (_) => const VoiceLabScreen())),
                   ),
                   IconButton(
                     tooltip: 'Settings',
@@ -65,7 +83,7 @@ class LibraryScreen extends StatelessWidget {
                 ],
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
+                padding: EdgeInsets.fromLTRB(16, 0, 16, _grid ? 0 : 104),
                 sliver: SliverList.list(children: [
                   VoiceCard(voice: s.voice),
                   if (books.isNotEmpty) const BackgroundPlayCard(),
@@ -73,14 +91,148 @@ class LibraryScreen extends StatelessWidget {
                     const _EmptyLibrary()
                   else ...[
                     _ContinueCard(book: books.first),
-                    _SectionLabel('Your library · ${books.length}'),
-                    for (final book in books) _BookTile(book: book),
+                    _KindFilter(
+                      selected: _kind,
+                      onSelect: (v) => setState(() => _kind = v),
+                    ),
+                    if (!_grid) ...[
+                      _SectionLabel('Your library · ${visible.length}'),
+                      if (visible.isEmpty)
+                        const _NothingHere()
+                      else
+                        for (final book in visible) _BookTile(book: book),
+                    ],
                   ],
                 ]),
               ),
+              if (_grid && books.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
+                  sliver: visible.isEmpty
+                      ? const SliverToBoxAdapter(child: _NothingHere())
+                      : SliverGrid(
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                            childAspectRatio: 0.56,
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (c, i) => _GridTile(book: visible[i]),
+                            childCount: visible.length,
+                          ),
+                        ),
+                ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Kind filter chips. Telugu filtering waits on a Book language flag.
+class _KindFilter extends StatelessWidget {
+  final String? selected;
+  final ValueChanged<String?> onSelect;
+
+  const _KindFilter({required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    const kinds = ['web', 'epub', 'pdf', 'photos'];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            ChoiceChip(
+              label: const Text('All'),
+              selected: selected == null,
+              onSelected: (_) => onSelect(null),
+            ),
+            for (final k in kinds) ...[
+              const SizedBox(width: 8),
+              ChoiceChip(
+                avatar: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                      color: kindColor(k), shape: BoxShape.circle),
+                ),
+                label: Text(kindLabel(k)),
+                selected: selected == k,
+                onSelected: (_) => onSelect(selected == k ? null : k),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NothingHere extends StatelessWidget {
+  const _NothingHere();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Center(
+        child: Text('No books of this kind yet.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ),
+    );
+  }
+}
+
+class _GridTile extends StatelessWidget {
+  final Book book;
+
+  const _GridTile({required this.book});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress = _bookProgress(book);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: () => _openBook(context, book),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Center(
+                child: BookCover(
+                    title: book.title, kind: book.kind.name, width: 110),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(book.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 4),
+                  KindChip(book.kind.name),
+                  if (progress != null) ...[
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(value: progress, minHeight: 4),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

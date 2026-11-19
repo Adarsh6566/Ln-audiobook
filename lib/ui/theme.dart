@@ -186,8 +186,6 @@ class AppColors extends ThemeExtension<AppColors> {
 /// ---------------------------------------------------------------------------
 /// Appearance model: theme mode, accent, dynamic colour, reader choices.
 /// ---------------------------------------------------------------------------
-const appearanceOptions = ['system', 'dark', 'light', 'amoled'];
-const defaultAppearance = 'dark';
 
 const accentOptions = [
   AccentOption('violet', 'Violet'),

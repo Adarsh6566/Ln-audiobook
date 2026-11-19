@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../services/app_services.dart';
-import 'audio_lab_screen.dart';
 import 'background_play_card.dart';
 import 'playback_log_screen.dart';
 import 'theme.dart';
+import 'voice_lab_screen.dart';
+
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -37,31 +38,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           children: [
-            const _Section('Narrator voice', Icons.record_voice_over_rounded),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.tune),
-              title: const Text('Audio Lab'),
+              leading: const Icon(Icons.graphic_eq),
+              title: const Text('Voice Lab'),
               subtitle: const Text('Voices, speed benchmark, audio files'),
               onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => const AudioLabScreen())),
+                      builder: (_) => const VoiceLabScreen())),
             ),
             const _Section('Look and feel', Icons.palette_outlined),
             const Text('Midnight Ink is the default: calm and low-glare for '
                 'listening in bed.'),
             const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'system', label: Text('System')),
-                ButtonSegment(value: 'dark', label: Text('Dark')),
-                ButtonSegment(value: 'light', label: Text('Light')),
-                ButtonSegment(value: 'amoled', label: Text('AMOLED')),
+            DropdownButtonFormField<String>(
+              initialValue: _s.settings.appearance,
+              decoration:
+                  const InputDecoration(labelText: 'Appearance'),
+              items: const [
+                DropdownMenuItem(value: 'system', child: Text('System')),
+                DropdownMenuItem(value: 'dark', child: Text('Dark')),
+                DropdownMenuItem(value: 'light', child: Text('Light')),
+                DropdownMenuItem(value: 'amoled', child: Text('AMOLED')),
               ],
-              selected: {_s.settings.appearance},
-              onSelectionChanged: (v) =>
-                  _s.settings.update(appearance: v.first),
+              onChanged: (v) {
+                if (v != null) _s.settings.update(appearance: v);
+              },
             ),
             const SizedBox(height: 8),
             Wrap(

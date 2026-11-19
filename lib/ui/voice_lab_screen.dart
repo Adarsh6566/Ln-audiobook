@@ -1,6 +1,5 @@
-/// Audio Lab: everything audio in one place — voices, CPU threads, the
-/// speed benchmark, and generated-audio storage. (Voices and the benchmark
-/// used to live in Settings and on their own screen.)
+/// Voice Lab: everything audio in one place — voices, CPU threads, the
+/// speed benchmark, and generated-audio storage.
 library;
 
 import 'dart:io';
@@ -17,14 +16,14 @@ import '../services/app_services.dart';
 import 'theme.dart';
 import 'voice_picker.dart';
 
-class AudioLabScreen extends StatefulWidget {
-  const AudioLabScreen({super.key});
+class VoiceLabScreen extends StatefulWidget {
+  const VoiceLabScreen({super.key});
 
   @override
-  State<AudioLabScreen> createState() => _AudioLabScreenState();
+  State<VoiceLabScreen> createState() => _VoiceLabScreenState();
 }
 
-class _AudioLabScreenState extends State<AudioLabScreen> {
+class _VoiceLabScreenState extends State<VoiceLabScreen> {
   final _s = AppServices.instance;
   final _text = TextEditingController(text: samplePassage);
 
@@ -71,7 +70,7 @@ class _AudioLabScreenState extends State<AudioLabScreen> {
                   id: 'voice-lab-$stamp-${sentences++}',
                   title: 'Voice Lab sample',
                   artist: voiceName,
-                  album: 'Audio Lab'));
+                  album: 'Voice Lab'));
           if (sentences == 1) {
             await _s.player.setAudioSources([source]);
             _s.player.play();
@@ -98,7 +97,7 @@ class _AudioLabScreenState extends State<AudioLabScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Audio Lab')),
+      appBar: AppBar(title: const Text('Voice Lab')),
       bottomNavigationBar:
           _hasAudio ? PlayerControls(player: _s.player) : null,
       body: ListenableBuilder(

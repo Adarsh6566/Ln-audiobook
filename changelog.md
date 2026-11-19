@@ -5,6 +5,23 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Settings tidy + Voice Lab rename + shelf filters/grid (user to verify on device)
+- Appearance is a dropdown (the segmented control squeezed labels to
+  make room for its tick). Removed the redundant "Narrator voice"
+  header above the lab entry.
+- Audio Lab is Voice Lab again (old graphic-eq icon back on the shelf
+  button, entry, title). File renamed back to `voice_lab_screen.dart`.
+- Shelf: kind filter chips (All/Web/EPUB/PDF/Photos) + grid/list
+  toggle. Grid tiles: cover, title, kind chip, progress. Telugu chip
+  waits on a Book language flag (needs a backward-compatible model
+  change + compat test — proposed, not built).
+- Perf: `dart analyze` clean (0 errors, 0 warnings). No redundant
+  processes found — one AudioPlayer, single-flight TTS isolate,
+  bounded isolate jobs. Lag is most likely the debug build over adb;
+  try `flutter run --profile` for a realistic feel. Raster caching per
+  paragraph added (`RepaintBoundary`) so sentence ticks repaint less.
+- Hot reload should be enough (no pubspec/asset changes).
+
 ### 2026-11-20 — Audio Lab: all audio in one place (user to verify on device)
 - NEW `lib/ui/audio_lab_screen.dart`: Voices (download/select/remove/
   custom HF link), CPU threads, speed benchmark with live playback,
