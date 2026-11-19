@@ -1,10 +1,12 @@
 /// Deterministic generated covers (see assets/covers/README.md).
 ///
-/// Resolution order: real artwork (not plumbed yet) > generated motif +
-/// palette below > plain colour block with initials. The motif and palette
-/// come from hashing the title, so a book keeps its cover forever.
+/// Resolution order: a saved [coverFile] (EPUB art, PDF first page) >
+/// generated motif + palette > plain colour block with initials.
+/// The motif and palette come from hashing the title, so a book keeps
+/// its cover forever.
 library;
 
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -81,7 +83,8 @@ _Motif _motifFor(String title, String kind) {
 }
 
 /// A generated book cover: 2:3, motif art on top, title in the safe zone
-/// below, 2 dp spine hint on the left edge.
+/// below, 2 dp spine hint on the left edge. Pass [coverFile] for a saved
+/// real cover (EPUB art); a corrupt file falls back to the generated art.
 class BookCover extends StatelessWidget {
   final String title;
   final String kind;
@@ -94,16 +97,48 @@ class BookCover extends StatelessWidget {
   /// go squarer.
   final double aspect;
 
+  /// Saved cover image, or null for generated art.
+  final File? coverFile;
+
   const BookCover(
       {super.key,
       required this.title,
       this.kind = 'web',
       this.width = 56,
       this.radius = AppRadius.cover,
-      this.aspect = 1.5});
+      this.aspect = 1.5,
+      this.coverFile});
 
   @override
   Widget build(BuildContext context) {
+    final file = coverFile;
+    final height = width * aspect;
+    if (file != null) {
+      return Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: width * 0.18,
+              offset: Offset(0, width * 0.06),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Image.file(
+          file,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _generated(context),
+        ),
+      );
+    }
+    return _generated(context);
+  }
+
+  Widget _generated(BuildContext context) {
     final palette = coverPaletteFor(title);
     final height = width * aspect;
     return Container(

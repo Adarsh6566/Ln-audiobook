@@ -1,9 +1,11 @@
 # assets/covers: generated-cover system
 
 ## Status
-Vector art from `docs/cover-brief.md` is not bundled yet. Until it is,
-`BookCover` draws the same system in code (gradient + motif + title zone)
-so the architecture below already holds.
+Vector art from `docs/cover-brief.md` is not bundled yet; `BookCover`
+draws the same system in code. EPUB embedded art IS plumbed (saved at
+import to `<library>/covers/`, shown via `Book.cover`). PDF first-page
+rendering is not built (needs a PDFium plugin; the `Book.cover` path it
+would use is ready). First-photo covers for photo books are open.
 
 ## Resolution order (BookCover widget)
 1. Real cover: EPUB cover image, Standard Ebooks/Gutenberg cover URL,

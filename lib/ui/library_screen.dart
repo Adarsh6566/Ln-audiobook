@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../books/epub.dart';
 import '../books/importer.dart';
 import '../library/library.dart';
 import '../reader/reader_controller.dart';
@@ -113,7 +114,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             crossAxisCount: 2,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
-                            childAspectRatio: 1.0,
+                            childAspectRatio: 0.667,
                           ),
                           delegate: SliverChildBuilderDelegate(
                             (c, i) => _GridTile(book: visible[i]),
@@ -236,21 +237,26 @@ class _GridTile extends StatelessWidget {
         child: LayoutBuilder(
           builder: (c, constraints) {
             final w = constraints.maxWidth;
+            final file = AppServices.instance.library.coverFile(book);
+            // Paperback 2:3 tile; the title bar overlaps the art.
             return SizedBox(
               width: w,
-              height: w,
+              height: w * 1.5,
               child: Stack(
                 children: [
                   BookCover(
                       title: book.title,
                       kind: book.kind.name,
                       width: w,
-                      aspect: 1,
-                      radius: 0),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: progress == null ? 0 : 3,
+                      radius: 0,
+                      coverFile: file),
+                  // Real covers carry their own titles; generated art gets
+                  // the overlay bar.
+                  if (file == null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: progress == null ? 0 : 3,
                     child: Container(
                       color: Colors.black.withValues(alpha: 0.8),
                       padding: const EdgeInsets.symmetric(
@@ -429,6 +435,14 @@ Future<void> importFile(BuildContext context) async {
     final book = await importBook(
         AppServices.instance.library, picked.name, bytes,
         onStatus: (s) => progress.value = s);
+    // EPUBs usually ship cover art: use it instead of a generated one.
+    if (kindOf(picked.name) == BookKind.epub) {
+      progress.value = 'Painting the cover…';
+      final art = findEpubCover(bytes);
+      if (art != null) {
+        await AppServices.instance.library.saveCoverBytes(book, art);
+      }
+    }
     if (!context.mounted) return;
     Navigator.pop(context); // progress dialog
     await Navigator.push(context,
@@ -604,7 +618,10 @@ class _ContinueCard extends StatelessWidget {
             child: Row(
               children: [
                 BookCover(
-                    title: book.title, kind: book.kind.name, width: 72),
+                    title: book.title,
+                    kind: book.kind.name,
+                    width: 72,
+                    coverFile: s.library.coverFile(book)),
                 const SizedBox(width: 18),
                 Expanded(
                   child: Column(
@@ -681,7 +698,11 @@ class _BookTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
             children: [
-              BookCover(title: book.title, kind: book.kind.name, width: 52),
+              BookCover(
+                  title: book.title,
+                  kind: book.kind.name,
+                  width: 52,
+                  coverFile: s.library.coverFile(book)),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -719,9 +740,13 @@ class _BookTile extends StatelessWidget {
               ),
               PopupMenuButton<String>(
                 onSelected: (action) => _onMenu(context, action),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  PopupMenuItem(value: 'delete', child: Text('Remove')),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  if (AppServices.instance.library.coverFile(book) != null)
+                    const PopupMenuItem(
+                        value: 'cover-generated',
+                        child: Text('Use generated cover')),
+                  const PopupMenuItem(value: 'delete', child: Text('Remove')),
                 ],
               ),
             ],
@@ -739,6 +764,8 @@ class _BookTile extends StatelessWidget {
         book.title = name.trim();
         await s.library.save();
       }
+    } else if (action == 'cover-generated') {
+      await s.library.clearCover(book);
     } else if (action == 'delete' && context.mounted) {
       final ok = await showDialog<bool>(
         context: context,

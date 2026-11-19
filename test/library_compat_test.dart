@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audiobook/books/imported_book.dart';
 import 'package:audiobook/library/library.dart';
@@ -114,5 +115,35 @@ void main() {
         '"chapters":[{"url":"https://a.b/c","title":"C"}],'
         '"chapterIndex":0,"sentenceIndex":0}]');
     expect(lib.books.single.kind, BookKind.web);
+  });
+
+  test('books without a cover key predate covers and use generated art',
+      () async {
+    final lib = await _openWith(_v040);
+    expect(lib.byId('web1')!.cover, isNull);
+    expect(lib.coverFile(lib.byId('web1')!), isNull);
+  });
+
+  test('a saved cover survives reload; clearing returns to generated art',
+      () async {
+    final lib = await _openWith(_v040);
+    final book = lib.byId('pdf1')!;
+    // Minimal valid PNG (1x1): magic + IHDR + IEND.
+    final png = Uint8List.fromList([
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      ...[0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0],
+      ...[0x90, 0x77, 0x53, 0xDE, 0, 0, 0, 0, 73, 69, 78, 68, 0xAE, 0x42, 0x60, 0x82],
+    ]);
+    await lib.saveCoverBytes(book, png);
+    expect(book.cover, isNotNull);
+    expect(lib.coverFile(book)!.existsSync(), isTrue);
+
+    final again = await Library.open(lib.root);
+    expect(again.byId('pdf1')!.cover, book.cover);
+    expect(again.coverFile(again.byId('pdf1')!)!.existsSync(), isTrue);
+
+    await again.clearCover(again.byId('pdf1')!);
+    expect(again.byId('pdf1')!.cover, isNull);
+    expect(again.coverFile(again.byId('pdf1')!), isNull);
   });
 }

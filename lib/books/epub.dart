@@ -4,6 +4,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:html/dom.dart' as dom;
@@ -236,4 +237,73 @@ class _Doc {
     }
     return null;
   }
+}
+
+/// Cover art bytes (JPEG/PNG) from an EPUB, or null. EPUB 3 marks the
+/// manifest item with properties="cover-image"; EPUB 2 points at it with
+/// <meta name="cover"> or a guide reference. Lenient by design: anything
+/// unreadable means "no cover", never an error (import already validated
+/// the book).
+Uint8List? findEpubCover(List<int> bytes) {
+  try {
+    final zip = ZipDecoder().decodeBytes(bytes);
+    String? text(String path) {
+      final file = zip.findFile(path);
+      return file == null
+          ? null
+          : utf8.decode(file.content, allowMalformed: true);
+    }
+
+    final container = text('META-INF/container.xml');
+    if (container == null) return null;
+    final opfPath = XmlDocument.parse(container)
+        .findAllElements('rootfile')
+        .firstOrNull
+        ?.getAttribute('full-path');
+    final opfText = opfPath == null ? null : text(opfPath);
+    if (opfText == null) return null;
+    final opf = XmlDocument.parse(opfText);
+    final base = Uri.parse(opfPath!);
+    final metaId = opf
+        .findAllElements('meta', namespaceUri: '*')
+        .where((m) => m.getAttribute('name') == 'cover')
+        .firstOrNull
+        ?.getAttribute('content');
+    String? coverPath;
+    for (final item in opf.findAllElements('item', namespaceUri: '*')) {
+      final id = item.getAttribute('id');
+      final href = item.getAttribute('href');
+      if (id == null || href == null) continue;
+      final props = item.getAttribute('properties') ?? '';
+      if (props.split(' ').contains('cover-image')) {
+        coverPath ??= _resolve(base, href);
+      }
+      if (id == metaId) coverPath ??= _resolve(base, href);
+    }
+    coverPath ??= opf
+        .findAllElements('reference', namespaceUri: '*')
+        .where((r) => r.getAttribute('type') == 'cover')
+        .map((r) => r.getAttribute('href'))
+        .whereType<String>()
+        .map((h) => _resolve(base, h))
+        .firstOrNull;
+    if (coverPath == null) return null;
+    final content = zip.findFile(coverPath)?.content;
+    if (content == null) return null;
+    final data =
+        content is Uint8List ? content : Uint8List.fromList(content);
+    return _looksLikeImage(data) ? data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+bool _looksLikeImage(Uint8List data) {
+  if (data.length < 12) return false;
+  // JPEG or PNG magic.
+  return (data[0] == 0xFF && data[1] == 0xD8) ||
+      (data[0] == 0x89 &&
+          data[1] == 0x50 &&
+          data[2] == 0x4E &&
+          data[3] == 0x47);
 }

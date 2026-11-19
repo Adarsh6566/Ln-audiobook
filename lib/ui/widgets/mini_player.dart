@@ -2,6 +2,8 @@
 /// never raw errors. Tapping opens the detail sheet (message + Retry).
 library;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -66,7 +68,10 @@ class _MiniPlayerState extends State<MiniPlayer> {
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           child: Row(
                             children: [
-                              _MiniCover(title: book.title),
+                              _MiniCover(
+                                  title: book.title,
+                                  file: AppServices.instance.library
+                                      .coverFile(book)),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -113,14 +118,32 @@ class _MiniPlayerState extends State<MiniPlayer> {
   }
 }
 
-/// Tiny gradient tile so the mini player needs no image plumbing.
+/// Tiny tile: the saved cover when there is one, else a gradient initial.
 class _MiniCover extends StatelessWidget {
   final String title;
+  final File? file;
 
-  const _MiniCover({required this.title});
+  const _MiniCover({required this.title, required this.file});
 
   @override
   Widget build(BuildContext context) {
+    if (file != null) {
+      return Container(
+        width: 40,
+        height: 48,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
+        clipBehavior: Clip.antiAlias,
+        child: Image.file(
+          file!,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _fallback(context),
+        ),
+      );
+    }
+    return _fallback(context);
+  }
+
+  Widget _fallback(BuildContext context) {
     final seed = title.codeUnits.fold<int>(7, (h, c) => (h * 31 + c) & 0x7fffffff);
     final hue = (seed % 360).toDouble();
     return Container(

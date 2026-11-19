@@ -5,6 +5,29 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Paperback grid + real-cover plumbing (user to verify on device)
+- Grid tiles are paperback 2:3 again (art fills the tile, title bar
+  overlaps, progress on the bottom edge). Pull latest + full restart —
+  the previous build you ran predates the overlay.
+- NEW cover system: `Book.cover` (relative path under
+  `<library>/covers/`, backward compatible, compat-tested),
+  `Library.coverFile/saveCoverBytes/clearCover`, `BookCover(coverFile:)`
+  with corrupt-file fallback. Shelf (Continue/list/grid) and the mini
+  player show saved art; list menu has "Use generated cover" to revert.
+- EPUB embedded art is extracted at import (cover-image/meta/guide,
+  JPEG+PNG magic-checked) — Gutenberg/Standard Ebooks books now show
+  real covers. Nothing new to install (uses the existing zip reader).
+- PDF first page deliberately NOT built: the bundled PDF lib cannot
+  rasterize, and the only renderer (pdfrx 2.13.x) needs Windows
+  Developer Mode + a C toolchain + ~20 MB APK, which I cannot verify
+  from here. The `Book.cover` path it would use is ready; say the word
+  and I'll add it (check Dev Mode first: `start ms-settings:developers`).
+- Photo first-photo cover deferred (files stay on disk; needs a small
+  follow-up in the photo flow).
+- `dart analyze lib test`: 0 errors, 0 warnings. Needs full restart
+  (Book model + import flow changed; hot reload is not enough for the
+  already-imported books — covers appear on newly imported EPUBs).
+
 ### 2026-11-20 — Square overlay grid tiles (user to verify on device)
 - Grid tiles are square now: 1:1 cover (`aspect` param on `BookCover`),
   title on an 80% black bar overlapping the bottom, kind icon at its

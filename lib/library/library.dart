@@ -4,6 +4,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -54,6 +55,10 @@ class Book {
   bool continuous;
   DateTime updatedAt;
 
+  /// Custom cover: file name under <library>/covers/ (EPUB art, PDF first
+  /// page). Null means the generated cover. Old shelves have no key.
+  String? cover;
+
   Book({
     required this.id,
     this.kind = BookKind.web,
@@ -64,6 +69,7 @@ class Book {
     Map<int, ChapterMark>? marks,
     this.continuous = true,
     DateTime? updatedAt,
+    this.cover,
   })  : marks = marks ?? {},
         updatedAt = updatedAt ?? DateTime.now();
 
@@ -101,20 +107,24 @@ class Book {
   ChapterRef? get currentChapter =>
       chapterIndex < chapters.length ? chapters[chapterIndex] : null;
 
-  Map<String, Object> toJson() => {
-        'id': id,
-        'kind': kind.name,
-        'title': title,
-        'chapters': [for (final c in chapters) c.toJson()],
-        'chapterIndex': chapterIndex,
-        'sentenceIndex': sentenceIndex,
-        'marks': {
-          for (final MapEntry(:key, :value) in marks.entries)
-            '$key': [value.sentence, value.total],
-        },
-        'continuous': continuous,
-        'updatedAt': updatedAt.toIso8601String(),
-      };
+  Map<String, Object> toJson() {
+    final coverName = cover;
+    return {
+      'id': id,
+      'kind': kind.name,
+      'title': title,
+      'chapters': [for (final c in chapters) c.toJson()],
+      'chapterIndex': chapterIndex,
+      'sentenceIndex': sentenceIndex,
+      'marks': {
+        for (final MapEntry(:key, :value) in marks.entries)
+          '$key': [value.sentence, value.total],
+      },
+      'continuous': continuous,
+      'updatedAt': updatedAt.toIso8601String(),
+      if (coverName != null) 'cover': coverName,
+    };
+  }
 
   factory Book.fromJson(Map json) => Book(
         id: json['id'] as String,
@@ -133,6 +143,7 @@ class Book {
             ),
         },
         continuous: json['continuous'] as bool? ?? true,
+        cover: json['cover'] as String?,
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );
 }
@@ -309,8 +320,41 @@ class Library extends ChangeNotifier {
     books.remove(book);
     final dir = Directory(p.join(root.path, 'books', book.id));
     if (await dir.exists()) await dir.delete(recursive: true);
+    final cover = coverFile(book);
+    if (cover != null) await cover.delete();
     await deleteAudio(book);
     await save();
+  }
+
+  /// Custom covers (EPUB art, PDF first pages) live here, one file per
+  /// book, referenced by [Book.cover]. Generated covers need no storage.
+  Directory get _coversDir => Directory(p.join(root.path, 'covers'));
+
+  /// The book's saved cover image, or null (use the generated cover).
+  /// A missing file falls back the same way, so a deleted file never
+  /// breaks the shelf.
+  File? coverFile(Book book) {
+    final name = book.cover;
+    if (name == null) return null;
+    final file = File(p.join(_coversDir.path, name));
+    return file.existsSync() ? file : null;
+  }
+
+  /// Saves [png] as this book's cover (overwrites any previous one).
+  Future<void> saveCoverBytes(Book book, Uint8List png) async {
+    await _coversDir.create(recursive: true);
+    final name = '${book.id}.png';
+    await File(p.join(_coversDir.path, name)).writeAsBytes(png);
+    book.cover = name;
+    await touch(book);
+  }
+
+  /// Forgets a custom cover; the generated one takes over.
+  Future<void> clearCover(Book book) async {
+    final file = coverFile(book);
+    book.cover = null;
+    if (file != null && await file.exists()) await file.delete();
+    await touch(book);
   }
 
   /// Marks [book] as most recently used and saves.
