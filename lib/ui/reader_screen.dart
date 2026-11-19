@@ -12,11 +12,9 @@ import 'playback_log_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'widgets/sentence_text.dart';
+import 'widgets/speed_sheet.dart';
 import 'widgets/status_strip.dart';
 import 'widgets/text_settings_sheet.dart';
-
-/// Speeds offered in the reader and stepped with Up/Down on a keyboard.
-const readerSpeeds = [0.8, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
 
 /// The listening screen: chapter text with the spoken sentence highlighted,
 /// and the transport controls.
@@ -465,8 +463,6 @@ class _Controls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppServices.instance;
-    final ch = reader.chapter;
-    final total = ch?.utterances.length ?? 0;
     return Material(
       elevation: 12,
       shadowColor: Colors.black54,
@@ -481,18 +477,7 @@ class _Controls extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: LinearProgressIndicator(
-                        minHeight: 4,
-                        value: total == 0 ? 0 : (reader.sentence + 1) / total),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(total == 0 ? '' : '${reader.sentence + 1} / $total',
-                      style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
+              _Scrubber(reader: reader),
               const SizedBox(height: 4),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -554,7 +539,7 @@ class _Controls extends StatelessWidget {
                   ),
                 ],
               ),
-              _SpeedPicker(),
+              _QuickActions(reader: reader),
             ],
           ),
         ),
@@ -563,30 +548,106 @@ class _Controls extends StatelessWidget {
   }
 }
 
-class _SpeedPicker extends StatelessWidget {
+/// Chapter scrubber: sentence ticks, position count, and a floating preview
+/// of the sentence under the thumb while dragging.
+class _Scrubber extends StatefulWidget {
+  final ReaderController reader;
+
+  const _Scrubber({required this.reader});
+
+  @override
+  State<_Scrubber> createState() => _ScrubberState();
+}
+
+class _ScrubberState extends State<_Scrubber> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) {
+    final reader = widget.reader;
+    final ch = reader.chapter;
+    final total = ch?.utterances.length ?? 0;
+    if (total == 0) return const SizedBox.shrink();
+    final max = (total - 1).toDouble();
+    final value = (_drag ?? reader.sentence.toDouble()).clamp(0.0, max);
+    final preview = ch!.utterances[value.round()].text;
+    return Row(
+      children: [
+        Expanded(
+          child: Slider(
+            min: 0,
+            max: max,
+            divisions: total > 1 ? total - 1 : null,
+            value: value,
+            label: preview.length > 60
+                ? '${preview.substring(0, 60)}…'
+                : preview,
+            onChanged: (v) => setState(() => _drag = v),
+            onChangeEnd: (v) {
+              setState(() => _drag = null);
+              reader.jumpTo(ch.index, v.round());
+            },
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text('${reader.sentence + 1} / $total',
+            style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+/// Speed chip (slider sheet), text size, voice, save-this-place.
+class _QuickActions extends StatelessWidget {
+  final ReaderController reader;
+
+  const _QuickActions({required this.reader});
+
   @override
   Widget build(BuildContext context) {
     final s = AppServices.instance;
     return ListenableBuilder(
-      listenable: s.settings,
+      listenable: Listenable.merge([s.settings, s.voice]),
       builder: (context, _) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (final speed in readerSpeeds)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: ChoiceChip(
-                  visualDensity: VisualDensity.compact,
-                  showCheckmark: false,
-                  label: Text('$speed×'),
-                  selected: s.settings.speed == speed,
-                  onSelected: (_) {
-                    s.player.setSpeed(speed);
-                    s.settings.update(speed: speed);
-                  },
-                ),
-              ),
+            ActionChip(
+              avatar: const Icon(Icons.speed, size: 18),
+              label: Text('${s.settings.speed}×'),
+              onPressed: () => SpeedSheet.show(context),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Text settings',
+              icon: const Icon(Icons.text_fields),
+              onPressed: () => TextSettingsSheet.show(context),
+            ),
+            const SizedBox(width: 8),
+            ActionChip(
+              avatar: const Icon(Icons.record_voice_over_outlined, size: 18),
+              label: Text(s.voice.voice.name),
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const SettingsScreen())),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Save this place',
+              icon: const Icon(Icons.bookmark_add_outlined),
+              onPressed: () async {
+                await reader.savePosition();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Place saved.'),
+                      duration: Duration(seconds: 1),
+                    ),
+                  );
+                }
+              },
+            ),
           ],
         ),
       ),

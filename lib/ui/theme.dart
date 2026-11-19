@@ -133,6 +133,9 @@ abstract final class AppTouch {
   static const double heroPlay = 72;
 }
 
+/// Playback speeds offered everywhere (chips, sheet, keyboard).
+const readerSpeeds = [0.8, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
+
 /// ---------------------------------------------------------------------------
 /// AppColors: extras outside ColorScheme (sentence highlight, muted text).
 /// ---------------------------------------------------------------------------

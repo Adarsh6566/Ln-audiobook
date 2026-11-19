@@ -5,6 +5,20 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Reader pass 2: scrubber, speed sheet, quick actions (user to verify on device)
+- Chapter scrubber replaces the thin progress bar: sentence ticks,
+  position count, floating preview of the sentence under the thumb while
+  dragging; release jumps there. (Time-remaining stays a count — sentence
+  durations aren't tracked, and no numbers are invented.)
+- NEW `SpeedSheet` (slider 0.5-2.0 + presets, applies instantly) opened
+  from the speed chip. Old inline speed chips removed.
+- Quick-actions row: speed chip, Aa (text settings), voice chip with
+  the current voice name (opens Settings), save-place bookmark button
+  with toast. `readerSpeeds` moved to theme tokens (single source for
+  chips, sheet, keyboard stepping).
+- Not verified by dev (no `flutter analyze` / `flutter test` this round
+  per owner request) — hot reload should be enough.
+
 ### 2026-11-20 — Widget kit + Reader pass 1 (user to verify on device)
 - NEW `lib/ui/widgets/`: code-drawn deterministic `BookCover` (2:3,
   kind-hinted motifs, brief palettes, title safe zone, spine hint;
