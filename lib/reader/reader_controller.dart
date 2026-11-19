@@ -571,6 +571,17 @@ class ReaderController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whole minutes of generated audio at or after the player position.
+  /// The status strip shows this so listeners see the engine working.
+  double get bufferedMinutes {
+    final at = out.currentIndex;
+    var total = 0.0;
+    for (var i = 0; i < _queue.length; i++) {
+      if (at == null || i >= at) total += _queue[i].seconds;
+    }
+    return total / 60;
+  }
+
   @visibleForTesting
   List<(int, int)> get queued =>
       [for (final q in _queue) (q.chapter, q.sentence)];

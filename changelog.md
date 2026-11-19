@@ -5,6 +5,30 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Widget kit + Reader pass 1 (user to verify on device)
+- NEW `lib/ui/widgets/`: code-drawn deterministic `BookCover` (2:3,
+  kind-hinted motifs, brief palettes, title safe zone, spine hint;
+  `lib/ui/book_cover.dart` removed, shelf migrated), `KindChip`,
+  `MiniPlayer` (64 dp, chapter progress, tap opens reader, swipe-down
+  pauses + hides, haptic play/pause), `StatusStrip` (ready/buffered,
+  preparing, fetching, offline, error — tap opens detail sheet with
+  Retry + Playback log), `SentenceParagraph` (amber wash + 3 dp bar on
+  the spoken sentence, dim read, full upcoming), `TextSettingsSheet`
+  (face, size slider with EN+TE live preview, background swatches).
+- Reader: independent background palettes, reader-face + Telugu-aware
+  line height (1.8 / +1 sp over 0.2 share), tap-paragraph jump with
+  "Jumping…" toast, Back-to-current pill after manual scroll (follow
+  realigns at 35%), 72 dp hero play, haptics everywhere, overflow menu
+  (Text settings, Voice, continuous, Sleep timer marked coming soon,
+  shortcuts, Report a problem), keyboard: Shift+←/→ chapters, ↑/↓
+  speed, +/- text size.
+- Minimum model change: `ReaderController.bufferedMinutes` getter (new
+  code only, no logic touched). Scrubber-with-ticks, SpeedSheet, full
+  two-pane Windows layout come next.
+- Not verified by dev (no `flutter analyze` / `flutter test` this round
+  per owner request) — hot reload should be enough (no pubspec/assets
+  changes this time).
+
 ### 2026-11-20 — Fix theme compile errors (user reported on device)
 - `theme.dart`: `ReaderPalette` const constructor takes `Color`s directly
   (parameters aren't constant expressions); renamed the shadowing

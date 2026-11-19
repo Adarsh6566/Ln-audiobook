@@ -2,13 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../library/library.dart';
 import '../reader/reader_controller.dart';
 import '../reader/utterances.dart';
 import '../services/app_services.dart';
 import '../text/telugu.dart';
 import 'chapter_status.dart';
+import 'playback_log_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
+import 'widgets/sentence_text.dart';
+import 'widgets/status_strip.dart';
+import 'widgets/text_settings_sheet.dart';
+
+/// Speeds offered in the reader and stepped with Up/Down on a keyboard.
+const readerSpeeds = [0.8, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
 
 /// The listening screen: chapter text with the spoken sentence highlighted,
 /// and the transport controls.
@@ -67,16 +75,43 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 
   Widget _keyboardShortcuts() {
-    // With a keyboard (on a laptop): Space plays or pauses, ← and → step back
-    // or forward a sentence.
+    // With a keyboard (on a laptop): Space plays or pauses, ← and → step a
+    // sentence, Shift+← and Shift+→ change chapter, ↑ and ↓ change speed,
+    // + and - change text size.
+    final settings = AppServices.instance.settings;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): _reader.togglePlay,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _reader.skipSentence(-1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () => _reader.skipSentence(1),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true):
+            _reader.previousChapter,
+        const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true):
+            _reader.nextChapter,
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _stepSpeed(1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _stepSpeed(-1),
+        const SingleActivator(LogicalKeyboardKey.equal): () =>
+            settings.update(textSize: settings.textSize + 2),
+        const SingleActivator(LogicalKeyboardKey.minus): () =>
+            settings.update(textSize: settings.textSize - 2),
       },
       child: Focus(autofocus: true, child: _screen()),
     );
+  }
+
+  void _stepSpeed(int direction) {
+    final s = AppServices.instance;
+    final now = s.settings.speed;
+    var next = readerSpeeds.first;
+    for (final speed in readerSpeeds) {
+      if (direction > 0 && speed > now) {
+        next = speed;
+        break;
+      }
+      if (direction < 0 && speed < now) next = speed;
+    }
+    s.player.setSpeed(next);
+    s.settings.update(speed: next);
   }
 
   Widget _screen() {
@@ -85,92 +120,187 @@ class _ReaderScreenState extends State<ReaderScreen> {
       builder: (context, _) {
         final book = _reader.book;
         final ch = _reader.chapter;
-        return Scaffold(
-          appBar: AppBar(
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(book?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (ch != null)
-                  Text(ch.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall),
+        final settings = AppServices.instance.settings;
+        // Reader backgrounds are independent of the app theme.
+        final palette = readerPaletteFor(settings.readerBackground);
+        final base = Theme.of(context);
+        return Theme(
+          data: base.copyWith(
+            scaffoldBackgroundColor: palette.background,
+            appBarTheme: base.appBarTheme.copyWith(
+              backgroundColor: palette.background,
+              titleTextStyle: display(base.textTheme.titleLarge, size: 22)
+                  .copyWith(color: palette.text),
+            ),
+          ),
+          child: Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: 'Close',
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                onPressed: () => Navigator.maybePop(context),
+              ),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(book?.title ?? '',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (ch != null)
+                    Text(ch.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: base.textTheme.bodySmall
+                            ?.copyWith(color: palette.text.withValues(alpha: 0.75))),
+                ],
+              ),
+              actions: [
+                IconButton(
+                  tooltip: 'Chapters',
+                  icon: const Icon(Icons.list),
+                  onPressed: book == null ? null : () => _showChapters(context),
+                ),
+                if (book != null)
+                  PopupMenuButton<String>(
+                    onSelected: (v) => _onMenu(context, v, book),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'text',
+                        child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.text_fields),
+                            title: Text('Text settings')),
+                      ),
+                      const PopupMenuItem(
+                        value: 'voice',
+                        child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.record_voice_over_outlined),
+                            title: Text('Voice')),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'continuous',
+                        checked: book.continuous,
+                        child: const Text('Continue to next chapter'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'sleep',
+                        enabled: false,
+                        child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.bedtime_outlined),
+                            title: Text('Sleep timer (coming soon)')),
+                      ),
+                      const PopupMenuItem(
+                        value: 'keys',
+                        child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.keyboard_outlined),
+                            title: Text('Keyboard shortcuts')),
+                      ),
+                      const PopupMenuItem(
+                        value: 'report',
+                        child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.flag_outlined),
+                            title: Text('Report a problem')),
+                      ),
+                    ],
+                  ),
               ],
             ),
-            actions: [
-              IconButton(
-                tooltip: 'Chapters',
-                icon: const Icon(Icons.list),
-                onPressed: book == null ? null : () => _showChapters(context),
-              ),
-              if (book != null)
-                PopupMenuButton<String>(
-                  onSelected: (v) {
-                    final settings = AppServices.instance.settings;
-                    if (v == 'continuous') _reader.setContinuous(!book.continuous);
-                    if (v == 'smaller') settings.update(textSize: settings.textSize - 2);
-                    if (v == 'larger') settings.update(textSize: settings.textSize + 2);
-                  },
-                  itemBuilder: (_) => [
-                    CheckedPopupMenuItem(
-                      value: 'continuous',
-                      checked: book.continuous,
-                      child: const Text('Continue to next chapter'),
-                    ),
-                    const PopupMenuItem(
-                      value: 'smaller',
-                      child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.text_decrease),
-                          title: Text('Smaller text')),
-                    ),
-                    const PopupMenuItem(
-                      value: 'larger',
-                      child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.text_increase),
-                          title: Text('Larger text')),
-                    ),
-                  ],
+            body: Column(
+              children: [
+                const StatusStrip(),
+                _VoiceHint(reader: _reader),
+                Expanded(
+                  child: ch == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : NotificationListener<UserScrollNotification>(
+                          onNotification: (_) {
+                            _userScrolledAt = DateTime.now();
+                            return false;
+                          },
+                          child: _chapterText(context, ch, palette.text),
+                        ),
                 ),
-            ],
+                if (ch != null && _recentlyScrolledAway())
+                  _BackToCurrent(onTap: _backToCurrent),
+              ],
+            ),
+            bottomNavigationBar: _Controls(reader: _reader),
           ),
-          body: Column(
-            children: [
-              _StatusBanner(reader: _reader),
-              _VoiceHint(reader: _reader),
-              Expanded(
-                child: ch == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : NotificationListener<UserScrollNotification>(
-                        onNotification: (_) {
-                          _userScrolledAt = DateTime.now();
-                          return false;
-                        },
-                        child: _chapterText(context, ch),
-                      ),
-              ),
-            ],
-          ),
-          bottomNavigationBar: _Controls(reader: _reader),
         );
       },
     );
   }
 
-  Widget _chapterText(BuildContext context, LoadedChapter ch) {
+  /// The user scrolled away from the spoken sentence in the last few
+  /// seconds: follow mode is paused until they come back.
+  bool _recentlyScrolledAway() =>
+      DateTime.now().difference(_userScrolledAt) < const Duration(seconds: 6);
+
+  void _backToCurrent() {
+    final ch = _reader.chapter;
+    if (ch == null || ch.utterances.isEmpty) return;
+    final paragraph = ch.utterances[
+        _reader.sentence.clamp(0, ch.utterances.length - 1)].paragraph;
+    _scrolledToChapter = ch.index;
+    _scrolledToParagraph = paragraph;
+    _userScrolledAt = DateTime(2000);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _paragraphKeys[paragraph]?.currentContext;
+      if (ctx != null && mounted) {
+        Scrollable.ensureVisible(ctx,
+            alignment: 0.35, duration: AppMotion.medium);
+      }
+    });
+  }
+
+  void _onMenu(BuildContext context, String value, Book book) {
+    switch (value) {
+      case 'text':
+        TextSettingsSheet.show(context);
+      case 'voice':
+        Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const SettingsScreen()));
+      case 'continuous':
+        _reader.setContinuous(!book.continuous);
+      case 'keys':
+        showDialog<void>(
+          context: context,
+          builder: (c) => const AlertDialog(
+            title: Text('Keyboard shortcuts'),
+            content: Text('Space: play / pause\n'
+                '← →: previous / next sentence\n'
+                'Shift + ← →: previous / next chapter\n'
+                '↑ ↓: playback speed\n'
+                '+ −: text size'),
+          ),
+        );
+      case 'report':
+        Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => const PlaybackLogScreen()));
+    }
+  }
+
+  Widget _chapterText(
+      BuildContext context, LoadedChapter ch, Color textColor) {
+    final settings = AppServices.instance.settings;
     final theme = Theme.of(context);
+    final size = settings.textSize;
+    final family = readerFamilyFor(settings.readerFont);
+    final base = reading(theme.textTheme.bodyLarge, family: family, size: size)
+        .copyWith(color: textColor);
+    final heading =
+        display(base, size: size + 6, height: 1.3).copyWith(color: textColor);
     final current = _reader.sentence;
-    final size = AppServices.instance.settings.textSize;
-    final base = serif(theme.textTheme.bodyLarge, size: size, height: 1.7)
-        .copyWith(color: theme.colorScheme.onSurface);
-    final heading = display(base, size: size + 6, height: 1.3);
-    final highlight = TextStyle(
-      backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
-    );
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
       child: Column(
@@ -186,25 +316,36 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           style: TextStyle(
                               color: theme.colorScheme.primary,
                               letterSpacing: 4)))
-                  : InkWell(
-                      borderRadius: BorderRadius.circular(6),
-                      onTap: () => _reader.jumpTo(ch.index, ch.paragraphStarts[pi]),
-                      child: Text.rich(
-                        TextSpan(style: pi == 0 ? heading : base, children: [
-                          for (final (si, sentence) in para.sentences.indexed)
-                            TextSpan(
-                              text: '$sentence ',
-                              style: ch.utteranceAt(pi, si) == current
-                                  ? highlight
-                                  : null,
-                            ),
-                        ]),
-                      ),
+                  : SentenceParagraph(
+                      paragraph: para,
+                      paragraphIndex: pi,
+                      utteranceOf: (si) => ch.utteranceAt(pi, si),
+                      currentUtterance: current,
+                      base: _teluguAware(base, para),
+                      heading: _teluguAware(heading, para),
+                      isHeading: pi == 0,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _reader.jumpTo(ch.index, ch.paragraphStarts[pi]);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Jumping to that paragraph…'),
+                            duration: Duration(seconds: 1),
+                          ),
+                        );
+                      },
                     ),
             ),
         ],
       ),
     );
+  }
+
+  /// Telugu paragraphs get taller lines and a touch more size so mixed
+  /// text never feels cramped.
+  TextStyle _teluguAware(TextStyle style, Paragraph para) {
+    if (teluguShare([for (final s in para.sentences) s]) < 0.2) return style;
+    return style.copyWith(fontSize: (style.fontSize ?? 19) + 1, height: 1.8);
   }
 
   void _showChapters(BuildContext context) {
@@ -239,6 +380,28 @@ class _ReaderScreenState extends State<ReaderScreen> {
               },
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// Pill that appears after a manual scroll: follow mode is paused until
+/// the listener comes back to the spoken sentence.
+class _BackToCurrent extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _BackToCurrent({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Center(
+        child: FilledButton.tonalIcon(
+          onPressed: onTap,
+          icon: const Icon(Icons.vertical_align_center),
+          label: const Text('Back to current'),
         ),
       ),
     );
@@ -294,48 +457,6 @@ class _VoiceHint extends StatelessWidget {
   }
 }
 
-class _StatusBanner extends StatelessWidget {
-  final ReaderController reader;
-
-  const _StatusBanner({required this.reader});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (text, error, busy) = switch (reader.status) {
-      ReaderStatus.preparing => (reader.message ?? 'Preparing the voice…', false, true),
-      ReaderStatus.waiting => ('Generating the next sentences… (your phone is '
-          'reading faster than it can speak)', false, true),
-      ReaderStatus.error => (reader.message ?? 'Something went wrong.', true, false),
-      ReaderStatus.finished => (reader.message ?? 'Finished.', false, false),
-      _ => (reader.message, false, reader.message != null),
-    };
-    if (text == null) return const SizedBox.shrink();
-    return Material(
-      color: error
-          ? theme.colorScheme.errorContainer
-          : theme.colorScheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          children: [
-            if (busy) ...[
-              const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-              const SizedBox(width: 12),
-            ],
-            Expanded(child: Text(text)),
-            if (error)
-              TextButton(onPressed: reader.togglePlay, child: const Text('Retry')),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _Controls extends StatelessWidget {
   final ReaderController reader;
 
@@ -379,13 +500,19 @@ class _Controls extends StatelessWidget {
                   IconButton(
                     tooltip: 'Previous chapter',
                     icon: const Icon(Icons.skip_previous),
-                    onPressed: reader.previousChapter,
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      reader.previousChapter();
+                    },
                   ),
                   IconButton(
                     tooltip: 'Previous sentence',
                     iconSize: 30,
                     icon: const Icon(Icons.fast_rewind),
-                    onPressed: () => reader.skipSentence(-1),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      reader.skipSentence(-1);
+                    },
                   ),
                   StreamBuilder<PlayerState>(
                     stream: s.player.playerStateStream,
@@ -393,14 +520,18 @@ class _Controls extends StatelessWidget {
                       final state = snap.data;
                       final playing = (state?.playing ?? false) &&
                           state?.processingState != ProcessingState.completed;
+                      // 44 + 2x14 padding = the 72 dp hero target.
                       return IconButton.filled(
-                        iconSize: 40,
+                        iconSize: 44,
                         padding: const EdgeInsets.all(14),
                         tooltip: playing ? 'Pause' : 'Play',
                         icon: Icon(playing
                             ? Icons.pause_rounded
                             : Icons.play_arrow_rounded),
-                        onPressed: reader.togglePlay,
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          reader.togglePlay();
+                        },
                       );
                     },
                   ),
@@ -408,12 +539,18 @@ class _Controls extends StatelessWidget {
                     tooltip: 'Next sentence',
                     iconSize: 30,
                     icon: const Icon(Icons.fast_forward),
-                    onPressed: () => reader.skipSentence(1),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      reader.skipSentence(1);
+                    },
                   ),
                   IconButton(
                     tooltip: 'Next chapter',
                     icon: const Icon(Icons.skip_next),
-                    onPressed: reader.nextChapter,
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      reader.nextChapter();
+                    },
                   ),
                 ],
               ),
@@ -427,8 +564,6 @@ class _Controls extends StatelessWidget {
 }
 
 class _SpeedPicker extends StatelessWidget {
-  static const _speeds = [0.8, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
-
   @override
   Widget build(BuildContext context) {
     final s = AppServices.instance;
@@ -438,7 +573,7 @@ class _SpeedPicker extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (final speed in _speeds)
+            for (final speed in readerSpeeds)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
                 child: ChoiceChip(

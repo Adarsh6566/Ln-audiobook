@@ -9,7 +9,6 @@ import '../reader/reader_controller.dart';
 import '../services/app_services.dart';
 import 'add_link_screen.dart';
 import 'background_play_card.dart';
-import 'book_cover.dart';
 import 'book_index_screen.dart';
 import 'chapter_status.dart';
 import 'find_book_screen.dart';
@@ -19,6 +18,9 @@ import 'settings_screen.dart';
 import 'theme.dart';
 import 'voice_card.dart';
 import 'voice_lab_screen.dart';
+import 'widgets/book_cover.dart';
+import 'widgets/kind_chip.dart';
+import 'widgets/mini_player.dart';
 
 /// Home: what to continue, then your web novels and books, most recent first.
 class LibraryScreen extends StatelessWidget {
@@ -33,6 +35,7 @@ class LibraryScreen extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Add'),
       ),
+      bottomNavigationBar: const MiniPlayer(),
       body: ListenableBuilder(
         listenable: Listenable.merge([s.library, s.reader]),
         builder: (context, _) {
@@ -384,7 +387,8 @@ class _ContinueCard extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             child: Row(
               children: [
-                BookCover(title: book.title, width: 72),
+                BookCover(
+                    title: book.title, kind: book.kind.name, width: 72),
                 const SizedBox(width: 18),
                 Expanded(
                   child: Column(
@@ -461,7 +465,7 @@ class _BookTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
             children: [
-              BookCover(title: book.title, width: 52),
+              BookCover(title: book.title, kind: book.kind.name, width: 52),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -483,14 +487,11 @@ class _BookTile extends StatelessWidget {
                     const SizedBox(height: 6),
                     Row(children: [
                       if (playing) ...[
-                        Icon(Icons.graphic_eq, size: 16, color: scheme.primary),
-                        const SizedBox(width: 4),
+                        Icon(Icons.graphic_eq,
+                            size: 16, color: scheme.primary),
+                        const SizedBox(width: 6),
                       ],
-                      Text(book.origin,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.primary,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.4)),
+                      KindChip(book.kind.name),
                     ]),
                     if (progress != null) ...[
                       const SizedBox(height: 8),
