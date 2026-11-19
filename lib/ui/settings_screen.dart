@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/app_services.dart';
 import 'background_play_card.dart';
 import 'playback_log_screen.dart';
+import 'theme.dart';
 import 'voice_picker.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -57,6 +58,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 await _s.settings.update(threads: v.first);
                 _s.voice.setThreads(v.first);
               },
+            ),
+            const _Section('Look and feel', Icons.palette_outlined),
+            const Text('Catppuccin colours with slender Gilda titles. '
+                'Paper is the original warm look and follows day/night.'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in appThemeOptions)
+                  ChoiceChip(
+                    label: Text(t.name),
+                    selected: _s.settings.theme == t.id,
+                    onSelected: (v) {
+                      if (v) _s.settings.update(theme: t.id);
+                    },
+                  ),
+              ],
             ),
             const _Section('Playback', Icons.headphones_rounded),
             const BackgroundPlayCard(alwaysShow: true),

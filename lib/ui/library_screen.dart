@@ -398,8 +398,8 @@ class _ContinueCard extends StatelessWidget {
                       Text(book.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: serif(const TextStyle(color: onColor),
-                              weight: FontWeight.w700, size: 20, height: 1.2)),
+                          style: display(const TextStyle(color: onColor),
+                              size: 20, height: 1.2)),
                       const SizedBox(height: 4),
                       Text(
                         'Chapter ${book.chapterIndex + 1}'

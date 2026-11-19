@@ -167,8 +167,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final size = AppServices.instance.settings.textSize;
     final base = serif(theme.textTheme.bodyLarge, size: size, height: 1.7)
         .copyWith(color: theme.colorScheme.onSurface);
-    final heading =
-        serif(base, weight: FontWeight.w700, size: size + 6, height: 1.3);
+    final heading = display(base, size: size + 6, height: 1.3);
     final highlight = TextStyle(
       backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
     );

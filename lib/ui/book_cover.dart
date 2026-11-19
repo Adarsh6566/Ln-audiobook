@@ -70,8 +70,8 @@ class BookCover extends StatelessWidget {
           child: Center(
             child: Text(
               coverInitial(title),
-              style: serif(const TextStyle(color: Colors.white),
-                  weight: FontWeight.w700, size: width * 0.5, height: 1),
+              style: display(const TextStyle(color: Colors.white),
+                  size: width * 0.5, height: 1),
             ),
           ),
         ),

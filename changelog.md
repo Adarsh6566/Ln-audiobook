@@ -5,6 +5,22 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Catppuccin themes + Gilda Display titles (user to verify on device)
+- New look: 5 themes in `lib/ui/theme.dart` — Catppuccin Mocha (default),
+  Macchiato, Frappé, Latte, plus the original warm Paper (still follows
+  day/night). Official Catppuccin palette values; mauve primary, pink
+  secondary, teal tertiary.
+- Titles (app bar, headlines, book/cover/reader headings) now use the
+  slender Gilda Display face, bundled at `assets/fonts/` (OFL) and
+  declared in `pubspec.yaml`. Body/reading text stays platform serif so
+  Telugu and other scripts keep system fallback.
+- `Settings.theme` persisted in `settings.json` (defaults to mocha;
+  unknown ids fall back in `themeFor`); new "Look and feel" picker in
+  Settings; `AudiobookApp` rebuilds on theme change via `ListenableBuilder`.
+- Not verified by dev (no `flutter analyze` / `flutter test` this round
+  per owner request) — needs a full restart on the phone (new font
+  asset), then eyes-on check of all 5 themes.
+
 ### 2026-11-20 — Fix #4: empty chapter / empty book crashes
 - `lib/reader/chapter_source.dart`: `load()` returns `null` for negative
   indices (empty web book at index 0 previously recursed into

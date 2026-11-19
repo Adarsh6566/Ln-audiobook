@@ -43,12 +43,19 @@ class _AudiobookAppState extends State<AudiobookApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Audiobook',
-      navigatorKey: _navigator,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      home: const LibraryScreen(),
+    return ListenableBuilder(
+      listenable: AppServices.instance.settings,
+      builder: (context, _) {
+        final themeId = AppServices.instance.settings.theme;
+        return MaterialApp(
+          title: 'Audiobook',
+          theme: themeFor(themeId, Brightness.light),
+          darkTheme: themeFor(themeId, Brightness.dark),
+          themeMode: themeModeFor(themeId),
+          navigatorKey: _navigator,
+          home: const LibraryScreen(),
+        );
+      },
     );
   }
 }

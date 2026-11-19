@@ -25,6 +25,10 @@ class Settings extends ChangeNotifier {
   bool continuousByDefault = true;
   String voiceId = defaultVoiceId;
 
+  /// Look and feel (see ui/theme.dart appThemeOptions). Unknown values from
+  /// older installs fall back to the default in themeFor().
+  String theme = 'mocha';
+
   /// Size of the chapter text on the reading screen.
   double textSize = 18;
 
@@ -46,6 +50,10 @@ class Settings extends ChangeNotifier {
         s.continuousByDefault =
             json['continuousByDefault'] as bool? ?? s.continuousByDefault;
         s.voiceId = json['voiceId'] as String? ?? s.voiceId;
+        final savedTheme = json['theme'] as String?;
+        if (savedTheme != null && savedTheme.isNotEmpty) {
+          s.theme = savedTheme;
+        }
         s.textSize =
             ((json['textSize'] as num?)?.toDouble() ?? s.textSize)
                 .clamp(14, 30)
@@ -90,12 +98,14 @@ class Settings extends ChangeNotifier {
     bool? continuousByDefault,
     String? voiceId,
     double? textSize,
+    String? theme,
   }) async {
     this.textSize = (textSize ?? this.textSize).clamp(14, 30).toDouble();
     this.threads = threads ?? this.threads;
     this.speed = speed ?? this.speed;
     this.continuousByDefault = continuousByDefault ?? this.continuousByDefault;
     this.voiceId = voiceId ?? this.voiceId;
+    this.theme = (theme == null || theme.isEmpty) ? this.theme : theme;
     await _save();
   }
 
@@ -120,6 +130,7 @@ class Settings extends ChangeNotifier {
       'continuousByDefault': continuousByDefault,
       'voiceId': voiceId,
       'textSize': textSize,
+      'theme': theme,
       'customVoices': [for (final v in customVoices) voiceToJson(v)],
     }));
     notifyListeners();

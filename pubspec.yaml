@@ -40,3 +40,8 @@ flutter:
   assets:
     # English pronunciation data for Piper/Kitten/Kokoro voices (1.2 MB unpacked).
     - assets/espeak-ng-data-en.zip
+  fonts:
+    # Slender display face for titles (SIL Open Font License).
+    - family: Gilda Display
+      fonts:
+        - asset: assets/fonts/GildaDisplay-Regular.ttf
