@@ -62,4 +62,8 @@ spot-check Windows desktop where noted.
 - [x] P: PDF first-page cover via pdfrx LANDED (2.13.1 resolved,
       render-at-import with full fallback; owner must confirm
       Windows Dev Mode + Android/Windows builds)
-- [ ] Q: Widget + golden tests (EN + TE, 1.0x/2.0x), smoke test green
+- [x] Q: Widget + golden tests LANDED (cover determinism/initials/
+      kindColor, reader-text unit tests incl. #4 empty-chapter,
+      golden shells awaiting masters) + smoke finders FIXED (add
+      sheet labels, Voice Lab entry, Telugu check moved to lab,
+      YOUR LIBRARY count)

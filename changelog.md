@@ -5,6 +5,18 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Batch 2 complete: tests land, smoke fixed
+- New `test/widget_cover_test.dart` (determinism, initials,
+  kindColor) and `test/reader_text_test.dart` (empty-chapter unit
+  regression, utterance mapping, teluguShare) + `test/golden_test.dart`
+  shells (masters via `flutter test --update-goldens` on the test
+  machine; PNGs stay out of git).
+- Smoke test finders fixed for the redesign (add-sheet labels, Voice
+  Lab entry + Telugu check, YOUR LIBRARY count).
+- `dart analyze`: 0 errors, 0 warnings. Full test pass is the
+  owner's: analyze + `flutter test` + smoke on Windows + golden
+  masters.
+
 ### 2026-11-20 — Batch 2 stream P landed: PDF first-page covers
 - pdfrx 2.13.1 (Dart ^3.13-compatible) renders page 1 (~400px) to
   the book's saved cover at import; every touchpoint guarded, so a

@@ -29,16 +29,15 @@ void main() {
     expect(find.text('Audiobook'), findsWidgets);
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
-    expect(find.text('Web link'), findsOneWidget);
-    expect(find.text('PDF or EPUB file'), findsOneWidget);
+    expect(find.text('Add web link'), findsOneWidget);
+    expect(find.text('Import PDF or EPUB'), findsOneWidget);
     await tester.tapAt(const Offset(10, 10)); // dismiss the sheet
     await tester.pumpAndSettle();
 
     // Settings, scrolled to the bottom.
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Narrator voice'), findsOneWidget);
-    expect(find.text('తె'), findsWidgets, reason: 'Telugu voices are labelled');
+    expect(find.text('Voice Lab'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
     await tester.pumpAndSettle();
     expect(find.text('Storage'), findsOneWidget);
@@ -47,6 +46,8 @@ void main() {
     // Voice Lab.
     await tester.tap(find.byTooltip('Voice Lab'));
     await tester.pumpAndSettle();
+    expect(find.text('తె'), findsWidgets,
+        reason: 'Telugu voices are labelled');
     await back();
 
     // A book with a Telugu title: continue card, tile, cover letter, index.
@@ -64,7 +65,7 @@ void main() {
     try {
       await tester.pumpAndSettle();
       expect(find.text('CONTINUE LISTENING'), findsOneWidget);
-      expect(find.text('YOUR LIBRARY'), findsOneWidget);
+      expect(find.textContaining('YOUR LIBRARY'), findsOneWidget);
       expect(find.text('తెలుగు కథలు'), findsWidgets);
       expect(find.text('తె'), findsWidgets,
           reason: 'cover shows the first whole syllable, not half of it');
