@@ -132,6 +132,8 @@ class RecipeStore {
         }
       } on FormatException {
         // A corrupt file only costs relearning; never block reading.
+      } on TypeError {
+        // Right shape, wrong types (corrupt or newer file): same deal.
       }
     }
     return RecipeStore._(file, byHost);
@@ -151,7 +153,9 @@ class RecipeStore {
 
   Future<void> _write() async {
     await file.parent.create(recursive: true);
-    await file.writeAsString(
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(
         jsonEncode([for (final r in _byHost.values) r.toJson()]));
+    await tmp.rename(file.path); // atomic: crashes leave the old file
   }
 }

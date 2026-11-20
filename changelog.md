@@ -5,6 +5,22 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #6: atomic writes + corrupt-file hardening (user to verify on device)
+- `saveChapter`, `saveCoverBytes`, settings `_save`, recipes `_write`:
+  all go through `.tmp` + rename now. A kill mid-write leaves the
+  previous good file, never a half-written one.
+- Startup can no longer die on corrupt types: `Library.open`,
+  `loadChapter`, `RecipeStore.open`, `Settings.load` all treat
+  TypeError like FormatException (quarantine shelf to `.broken`,
+  chapter reads as missing, recipes/settings fall back to
+  defaults/empty).
+- Thread counts clamped to 1..16 on load and on update.
+- Deliberately unchanged: format-marker + WAV + voice-install
+  markers + log appends (safe by design or owned by #10).
+- New `test/atomic_write_test.dart` (5 tests). Verified:
+  `dart analyze` clean; reader suite 29/29; full suite 183 passed,
+  0 regressions (only the 10 golden tests awaiting owner masters).
+
 ### 2026-11-20 — Fix #5, scoped to where it bites (user to verify on device)
 - Finding: the feared book-advancement bug does NOT manifest — the
   only `PlayerControls` instance drives Voice Lab benchmark audio,

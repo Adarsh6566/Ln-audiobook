@@ -70,7 +70,8 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     if (await file.exists()) {
       try {
         final json = jsonDecode(await file.readAsString()) as Map;
-        s.threads = json['threads'] as int? ?? s.threads;
+        s.threads =
+            (json['threads'] as int? ?? s.threads).clamp(1, 16).toInt();
         s.speed = (json['speed'] as num?)?.toDouble() ?? s.speed;
         s.continuousByDefault =
             json['continuousByDefault'] as bool? ?? s.continuousByDefault;
@@ -115,6 +116,10 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         }
       } on FormatException {
         // Defaults are fine.
+      } on TypeError {
+        // Wrong types (corrupt or newer file): defaults are fine too.
+        // A bad custom-voices entry is dropped along with the rest rather
+        // than blocking startup.
       }
     }
     try {
@@ -164,7 +169,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     double? highlightStrength,
   }) async {
     this.textSize = (textSize ?? this.textSize).clamp(14, 30).toDouble();
-    this.threads = threads ?? this.threads;
+    this.threads = (threads ?? this.threads).clamp(1, 16).toInt();
     this.speed = speed ?? this.speed;
     this.continuousByDefault = continuousByDefault ?? this.continuousByDefault;
     this.voiceId = voiceId ?? this.voiceId;
@@ -209,7 +214,8 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
 
   Future<void> _save() async {
     await _file.parent.create(recursive: true);
-    await _file.writeAsString(jsonEncode({
+    final tmp = File('${_file.path}.tmp');
+    await tmp.writeAsString(jsonEncode({
       'threads': threads,
       'speed': speed,
       'continuousByDefault': continuousByDefault,
@@ -229,6 +235,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'highlightStrength': highlightStrength,
       'customVoices': [for (final v in customVoices) voiceToJson(v)],
     }));
+    await tmp.rename(_file.path); // atomic: never a half-written settings
     notifyListeners();
   }
 }

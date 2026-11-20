@@ -217,6 +217,10 @@ class Library extends ChangeNotifier {
       } on FormatException {
         // Keep the broken file for inspection instead of overwriting it.
         await lib._file.rename('${lib._file.path}.broken');
+      } on TypeError {
+        // Right JSON shape, wrong types (corrupt or newer file): same
+        // treatment as corrupt text — quarantine, never crash startup.
+        await lib._file.rename('${lib._file.path}.broken');
       }
     }
     lib._sort();
@@ -451,7 +455,9 @@ class Library extends ChangeNotifier {
   Future<void> saveCoverBytes(Book book, Uint8List png) async {
     await _coversDir.create(recursive: true);
     final name = '${book.id}.png';
-    await File(p.join(_coversDir.path, name)).writeAsBytes(png);
+    final tmp = File(p.join(_coversDir.path, '$name.tmp'));
+    await tmp.writeAsBytes(png);
+    await tmp.rename(p.join(_coversDir.path, name));
     book.cover = name;
     await touch(book);
   }
@@ -502,13 +508,19 @@ class Library extends ChangeNotifier {
           jsonDecode(await file.readAsString()) as Map);
     } on FormatException {
       return null;
+    } on TypeError {
+      // Right JSON shape, wrong types (corrupt or newer file): treat as
+      // missing, never crash the reader.
+      return null;
     }
   }
 
   Future<void> saveChapter(Book book, int index, ExtractedChapter chapter) async {
     final file = _chapterFile(book, index);
     await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode(chapter.toJson()));
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(jsonEncode(chapter.toJson()));
+    await tmp.rename(file.path); // atomic: never a half-written chapter
   }
 
   // ── Generated audio ────────────────────────────────────────────────────
