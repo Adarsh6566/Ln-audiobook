@@ -17,6 +17,33 @@ abstract interface class ChapterSource {
 /// engine (see `BrowserFetcher`).
 typedef PageFetch = Future<FetchedPage> Function(Uri url);
 
+/// Downloaded pages shorter than this are not story chapters (ads, index
+/// or login pages that happened to extract something).
+const _minStoryWords = 30;
+
+/// Lower-cased page-text fragments that mean "pay up or log in".
+const _paywallMarkers = [
+  'log in to continue',
+  'login to continue',
+  'sign in to continue',
+  'sign in to read',
+  'subscribe to continue',
+  'subscription required',
+  'this chapter is locked',
+  'chapter is locked',
+  'locked chapter',
+  'become a patron',
+  'patreon to read',
+  'members only',
+  'premium members',
+  'create a free account',
+  'register to continue',
+  'register to read',
+  'please login',
+  'please log in',
+  'paywall',
+];
+
 class WebChapterSource implements ChapterSource {
   final Library library;
   final PageFetch fetch;
@@ -52,6 +79,8 @@ class WebChapterSource implements ChapterSource {
     } else {
       // Past the known end: follow the last chapter's "next" link. If it had
       // none, re-check that page in case a new chapter has been published.
+      // This re-check is also how books learn about new chapters, so it
+      // runs on every visit past the end (one download per open, no loop).
       final prev = await load(book, index - 1);
       if (prev == null) return null;
       var next = prev.next;
@@ -61,6 +90,11 @@ class WebChapterSource implements ChapterSource {
         if (next != null) await library.saveChapter(book, index - 1, fresh);
       }
       if (next == null) return null;
+      if (book.chapters.any((c) => c.url == next)) {
+        // A "next" link to a chapter already on the shelf is a loop (or a
+        // self-link): adding it would grow the book forever. Stop instead.
+        return null;
+      }
       url = next;
     }
 
@@ -93,7 +127,37 @@ class WebChapterSource implements ChapterSource {
     // `chapters.first` threw a raw StateError on pages with no story text
     // (issue #4); surface the user-readable error instead.
     if (chapters.isEmpty) throw NoStoryFoundError();
-    if (part == null) return chapters.first;
-    return chapters[(int.parse(part[1]!) - 1).clamp(0, chapters.length - 1)];
+    final ExtractedChapter chapter;
+    if (part == null) {
+      chapter = chapters.first;
+    } else {
+      // A part number past the end means the page changed shape since the
+      // chapter was saved: say so instead of reading the wrong chapter
+      // aloud under the right title.
+      final n = int.parse(part[1]!);
+      if (n < 1 || n > chapters.length) throw NoStoryFoundError();
+      chapter = chapters[n - 1];
+    }
+    _checkPlausible(chapter);
+    return chapter;
+  }
+
+  /// A downloaded chapter has to look like a chapter: long enough to be
+  /// story text, and not a login wall or paywall notice. Anything else
+  /// stops the book instead of being narrated as story.
+  static void _checkPlausible(ExtractedChapter chapter) {
+    if (chapter.wordCount < _minStoryWords) {
+      throw SuspiciousChapterError(
+          'This page has almost no story text on it '
+          '(${chapter.wordCount} words), so it was not added as a chapter.');
+    }
+    final text = chapter.paragraphs.join('\n').toLowerCase();
+    for (final marker in _paywallMarkers) {
+      if (text.contains(marker)) {
+        throw const SuspiciousChapterError(
+            'This chapter seems locked (the page asks you to log in or '
+            'pay), so later chapters were not added.');
+      }
+    }
   }
 }

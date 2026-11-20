@@ -87,6 +87,18 @@ class NoStoryFoundError implements Exception {
   String toString() => "Couldn't find any story text on this page.";
 }
 
+/// A page that downloaded and extracted but isn't a readable chapter: an
+/// ad or index page, a login wall, a paywall notice. The message names
+/// the reason and is shown directly in the UI.
+class SuspiciousChapterError implements Exception {
+  final String message;
+
+  const SuspiciousChapterError(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class ChapterExtractor {
   final RecipeStore recipes;
 

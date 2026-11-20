@@ -5,6 +5,24 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #8: next-link safety (user to verify on device)
+- Loops and self-links stop instead of growing the shelf: a "next"
+  URL already on the book ends the book (no visited-set model change
+  needed — the chapter list IS the visited set).
+- Downloaded chapters are gated: <30 words or paywall/login markers
+  throw a user-readable error instead of being narrated. Imported
+  books are never gated.
+- Out-of-range `#part-N` throws instead of reading the wrong chapter
+  under the right title.
+- Backoff reverted after testing proved it fought the intended
+  re-check-for-new-chapters feature (one download per open IS the
+  discovery mechanism, not a poll loop).
+- New `test/chapter_source_test.dart` (6 tests: loop, self-link,
+  short page, paywall, re-check, bad part).
+- Verified: `dart analyze` clean; reader + chapter-source suites
+  green; full suite 191 passed, 0 regressions (only the 10
+  pre-existing golden tests awaiting owner masters).
+
 ### 2026-11-20 — Fix #7: wider retries, stall re-check, awaited play, stale-index fallback (user to verify on device)
 - Retryable failures widened: `http.ClientException`, `TlsException`,
   `CertificateException`, `OSError` join the retry set (dropped
