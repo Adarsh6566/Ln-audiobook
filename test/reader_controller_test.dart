@@ -190,6 +190,7 @@ void main() {
       {int lookaheadSeconds = 600,
       Library? lib,
       AudioOut? audio,
+      String voiceId = 'test-voice',
       Duration idleRelease = const Duration(minutes: 20),
       List<Duration> retryWaits = const [Duration(milliseconds: 20)]}) {
     events.clear();
@@ -198,6 +199,7 @@ void main() {
       source: source,
       out: audio ?? out,
       voice: () async => synth,
+      voiceId: () => voiceId,
       lookahead: Duration(seconds: lookaheadSeconds),
       idleRelease: idleRelease,
       idleCheck: const Duration(milliseconds: 20),
@@ -651,6 +653,46 @@ ${withNext ? '<a href="/ch${n + 1}">Next Chapter</a>' : ''}
       await until(() => r.status == ReaderStatus.finished, 'finished');
       expect(r.status, isNot(ReaderStatus.error));
       expect(synth.spoken, isEmpty);
+    });
+  });
+
+  group('voice-keyed audio (issue #3)', () {
+    Future<void> restart(Book b) async {
+      b.chapterIndex = 0;
+      b.sentenceIndex = 0;
+    }
+
+    test('a new voice regenerates instead of replaying the old one',
+        () async {
+      await restart(book);
+      final r1 = reader(FakeSource(1), voiceId: 'alan', audio: FakeOut());
+      await r1.open(book);
+      await settled(() => r1.queued.length);
+      final firstCount = synth.spoken.length;
+      expect(firstCount, greaterThan(0));
+
+      // Same voice, new session: cache hit, nothing is re-spoken.
+      await restart(book);
+      synth.spoken.clear();
+      final r2 = reader(FakeSource(1), voiceId: 'alan', audio: FakeOut());
+      await r2.open(book);
+      await settled(() => r2.queued.length);
+      expect(synth.spoken, isEmpty);
+
+      // New voice: the chapter cache is wiped for its key and every
+      // sentence is spoken again in the new voice.
+      await restart(book);
+      synth.spoken.clear();
+      final r3 = reader(FakeSource(1), voiceId: 'michael', audio: FakeOut());
+      await r3.open(book);
+      await settled(() => r3.queued.length);
+      expect(synth.spoken.length, firstCount);
+
+      // The marker records whose audio is on disk now.
+      final marker = File(p.join(
+          library.audioDir(book, 0).path, 'voice'));
+      expect(await marker.exists(), isTrue);
+      expect(await marker.readAsString(), 'michael:100');
     });
   });
 

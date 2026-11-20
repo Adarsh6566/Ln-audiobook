@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../audio/loudness.dart';
 import '../audio/wav.dart';
@@ -38,6 +39,11 @@ class ReaderController extends ChangeNotifier {
   final AudioOut out;
   final Future<SpeechSynth> Function() voice;
 
+  /// Identifies the voice behind [voice] (id enough; the sample rate is
+  /// appended where the key is used). The on-disk cache is keyed by it,
+  /// so switching voices can never replay the old voice's files.
+  final String Function() voiceId;
+
   /// How much generated audio to keep ready beyond the current sentence.
   final Duration lookahead;
 
@@ -57,6 +63,7 @@ class ReaderController extends ChangeNotifier {
     required this.source,
     required this.out,
     required this.voice,
+    required this.voiceId,
     this.lookahead = const Duration(minutes: 8),
     this.idleRelease = const Duration(minutes: 20),
     Duration idleCheck = const Duration(minutes: 1),
@@ -284,6 +291,8 @@ class ReaderController extends ChangeNotifier {
         final loaded = await _load(gen, ch);
         if (gen != _generation) return;
         if (loaded == null) break; // No further chapter.
+        await _checkVoiceDir(book!, ch, '${voiceId()}:${synth.sampleRate}');
+        if (gen != _generation) return;
         _fetchEarly(book!, ch + 1);
         if (first) {
           chapter = loaded;
@@ -375,6 +384,36 @@ class ReaderController extends ChangeNotifier {
     _chapters[index] = loaded;
     _chapters.removeWhere((k, _) => k < index - 2 || k > index + 2);
     return loaded;
+  }
+
+  /// Guards the on-disk cache against voice changes: every chapter folder
+  /// carries a tiny `voice` marker with the voice (and sample rate) that
+  /// made its WAVs. A missing or mismatched marker wipes that chapter so
+  /// the current voice regenerates it, instead of replaying another
+  /// voice's audio (issue #3). Old shelves (no marker) pay for one
+  /// regeneration per chapter and are then protected.
+  Future<void> _checkVoiceDir(Book b, int ch, String key) async {
+    final dir = library.audioDir(b, ch);
+    final marker = File(p.join(dir.path, 'voice'));
+    String? stamped;
+    try {
+      if (await marker.exists()) stamped = await marker.readAsString();
+    } catch (_) {
+      stamped = null; // unreadable marker: treat as a miss below
+    }
+    if (stamped == key) return;
+    log('Voice changed: clearing cached audio for chapter ${ch + 1}');
+    if (await dir.exists()) {
+      await for (final e in dir.list()) {
+        if (e.path != marker.path) await e.delete(recursive: true);
+      }
+    } else {
+      await dir.create(recursive: true);
+    }
+    // Atomic write like the rest of the repo: never leave a half marker.
+    final tmp = File('${marker.path}.tmp');
+    await tmp.writeAsString(key);
+    await tmp.rename(marker.path);
   }
 
   /// Generates sentence [i] unless its file is already on disk; returns

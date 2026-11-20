@@ -84,6 +84,7 @@ class AppServices {
       out: out,
       log: playbackLog.add,
       voice: voice.engine,
+      voiceId: () => voice.voice.id,
       source: WebChapterSource(
         library: library,
         fetch: fetcher.fetch,

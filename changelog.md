@@ -5,6 +5,22 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #3: voice-keyed audio cache (user to verify on device)
+- Each chapter audio folder carries a `voice` marker (`voiceId`
+  + sample rate). A mismatch wipes that chapter so the new voice
+  regenerates it — stale-voice replay is impossible now, including
+  the custom-voice-remove fallback path and engine updates (old
+  shelves pay one regeneration per chapter, then are protected).
+- `ReaderController` takes a required `voiceId` supplier (wired to
+  the current voice in `AppServices`); test helper updated.
+- Regression test: same voice reuses cache (0 re-spoken), new
+  voice regenerates all + marker contents asserted.
+- No `audioFormat` bump (splitting unchanged; old audio is
+  invalidated per-chapter on demand, not wiped globally).
+- Verified: `dart analyze` clean; reader suite 29/29; full suite
+  green except the 10 golden tests awaiting owner-generated
+  masters (pre-existing, unrelated).
+
 ### 2026-11-20 — Slim grid tiles + violet status chips (user to verify on device)
 - Caption strip removed: tile is pure 2:3 art again (title bar
   overlaps, 3dp dark-blue edge progress, transparent grey ⋯
