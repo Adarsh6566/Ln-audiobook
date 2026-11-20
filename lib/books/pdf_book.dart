@@ -148,11 +148,9 @@ List<List<PdfLine>> extractLines(PdfDocument doc,
     }
     final lines = [
       for (final l in raw)
-        if (l.text.trim().isNotEmpty)
-          PdfLine(i, l.bounds.top, l.bounds.left, l.bounds.right,
-              l.bounds.height, cleanText(l.text.trim())),
+        ..._splitLine(i, l),
     ]..sort((a, b) => a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left));
-    pages.add(_joinRows(lines));
+    pages.add(_joinRows(_decolumn(lines)));
     onProgress?.call(i - start + 1, last - start);
   }
   return pages;
@@ -274,6 +272,102 @@ List<PdfMark> _bookmarks(PdfDocument doc) {
 
   walk(doc.bookmarks);
   return marks;
+}
+
+/// Splits a library-merged line back into its column fragments. The text
+/// library joins same-row fragments across the whole page width, so a
+/// two-column row arrives as one line ("Left… Right…"): find the gutter by
+/// looking for an inter-word gap that dwarfs normal spacing, and cut there.
+/// Single-column lines never have such a gap, so they pass through whole —
+/// and even a false cut is harmless, since [_joinRows] rejoins same-row
+/// fragments that [_decolumn] does not separate into columns.
+List<PdfLine> _splitLine(int page, TextLine l) {
+  PdfLine whole() => PdfLine(page, l.bounds.top, l.bounds.left,
+      l.bounds.right, l.bounds.height, cleanText(l.text.trim()));
+  if (l.text.trim().isEmpty) return const [];
+  final words = [
+    for (final w in l.wordCollection)
+      if (w.text.trim().isNotEmpty) w,
+  ];
+  if (words.length < 2) return [whole()];
+  final gaps = [
+    for (var i = 1; i < words.length; i++)
+      words[i].bounds.left - words[i - 1].bounds.right,
+  ]..sort();
+  final median = gaps[gaps.length ~/ 2];
+  final size =
+      l.fontSize > 0 ? l.fontSize : (l.bounds.height > 0 ? l.bounds.height : 12);
+  // A gutter dwarfs word spaces: several normal spaces wide and wider than
+  // a line of type. Justified text spreads space evenly, so no single gap
+  // there qualifies.
+  final cutoff = math.max(median * 4, size * 1.5);
+  if (gaps.last <= cutoff) return [whole()];
+  final out = <PdfLine>[];
+  var start = 0;
+  void flush(int end) {
+    final run = words.sublist(start, end);
+    out.add(PdfLine(page, l.bounds.top, run.first.bounds.left,
+        run.last.bounds.right, l.bounds.height,
+        cleanText(run.map((w) => w.text.trim()).join(' '))));
+    start = end;
+  }
+
+  for (var i = 1; i < words.length; i++) {
+    if (words[i].bounds.left - words[i - 1].bounds.right > cutoff) {
+      flush(i);
+    }
+  }
+  flush(words.length);
+  return out;
+}
+
+/// Splits a two-column page into left-column lines then right-column
+/// lines, so the narrator reads down one column before the other instead
+/// of interleaving both into gibberish. Single-column pages (and pages
+/// whose columns can't be told apart) pass through untouched, so this can
+/// never make a normal page worse: when in doubt it does nothing.
+List<PdfLine> _decolumn(List<PdfLine> lines) {
+  final split = _columnSplit(lines);
+  if (split == null) return lines;
+  final left = <PdfLine>[];
+  final right = <PdfLine>[];
+  for (final l in lines) {
+    (l.left < split ? left : right).add(l);
+  }
+  return [...left, ...right];
+}
+
+/// The x coordinate dividing two text columns, or null for one column.
+/// Looks for a wide gap between clusters of line starts, with at least a
+/// quarter of the body lines on each side so stray indents, block quotes
+/// and centered headings can't trigger it.
+double? _columnSplit(List<PdfLine> lines) {
+  final body = [
+    for (final l in lines)
+      if (l.text.trim().length >= 10) l
+  ];
+  if (body.length < 6) return null;
+  final lefts = [for (final l in body) l.left]..sort();
+  var maxRight = body.first.right;
+  for (final l in body) {
+    if (l.right > maxRight) maxRight = l.right;
+  }
+  final width = maxRight - lefts.first;
+  if (width <= 0) return null;
+  var best = -1;
+  var bestGap = 0.0;
+  final lo = (lefts.length / 4).ceil();
+  final hi = (lefts.length * 3 / 4).floor();
+  for (var i = 1; i < lefts.length; i++) {
+    if (i < lo || i > hi) continue;
+    final gap = lefts[i] - lefts[i - 1];
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = i;
+    }
+  }
+  if (best < 0 || bestGap < width * 0.15) return null;
+  return (lefts[best - 1] + lefts[best]) / 2;
 }
 
 /// Joins fragments sharing a row: "A" + "lice was…" (drop cap), "fortu" + "-".
@@ -480,11 +574,43 @@ List<PdfMark> findHeadings(List<List<PdfLine>> pages) {
   return marks;
 }
 
+/// "12-15, 18, 20-22" for 0-based [pages]; used in the mixed-scan error.
+String _pageRanges(List<int> pages) {
+  final parts = <String>[];
+  var start = pages.first;
+  var prev = start;
+  for (var i = 1; i <= pages.length; i++) {
+    if (i < pages.length && pages[i] == prev + 1) {
+      prev = pages[i];
+      continue;
+    }
+    parts.add(start == prev ? '${start + 1}' : '${start + 1}–${prev + 1}');
+    if (i < pages.length) {
+      start = pages[i];
+      prev = start;
+    }
+  }
+  return parts.join(', ');
+}
+
 ImportedBook buildPdfBook(List<List<PdfLine>> rawPages, List<PdfMark> bookmarks,
     {required String title, String? author}) {
   if (rawPages.every((p) => p.isEmpty)) {
     throw const PdfFormatError('This PDF has no text in it (it is probably '
         'scanned pages); reading scans is not supported yet.');
+  }
+  final empty = [
+    for (var i = 0; i < rawPages.length; i++)
+      if (rawPages[i].isEmpty) i
+  ];
+  // A few blank pages are normal (title pages, illustrations). Many empty
+  // pages mean the file is only half text: importing it would shelve a book
+  // that is mostly missing, so refuse with the page numbers instead.
+  if (empty.length >= 3 && empty.length / rawPages.length >= 0.10) {
+    throw PdfFormatError(
+        'Pages ${_pageRanges(empty)} of ${rawPages.length} have no readable '
+        'text (about ${(100 * empty.length / rawPages.length).round()}% of the file). '
+        'If these are photographed pages, import them with Photos of pages instead.');
   }
   final pages = stripPageFurniture(rawPages);
 

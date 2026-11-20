@@ -82,6 +82,37 @@ List<int> novelPdf({bool bookmarks = false, bool contents = true}) {
 
 Uint8List _bytes(List<int> b) => Uint8List.fromList(b);
 
+/// One page set in two columns: four short lines on the left (x 40) and
+/// four on the right (x 280), row by row like a magazine page. Lines are
+/// kept short so they fit their boxes: overflowing text would be clipped
+/// from the extraction and the test would prove nothing.
+List<int> twoColumnPdf() {
+  final doc = PdfDocument();
+  final font = PdfStandardFont(PdfFontFamily.timesRoman, 11);
+  final page = doc.pages.add();
+  const left = [
+    'Left line one here told first.',
+    'Left line two here told second.',
+    'Left line three here told third.',
+    'Left line four here told fourth.',
+  ];
+  const right = [
+    'Right line one here told fifth.',
+    'Right line two here told sixth.',
+    'Right line three here told seventh.',
+    'Right line four here told eighth.',
+  ];
+  for (var i = 0; i < left.length; i++) {
+    page.graphics.drawString(left[i], font,
+        bounds: Rect.fromLTWH(40, 40 + i * 28.0, 180, 20));
+    page.graphics.drawString(right[i], font,
+        bounds: Rect.fromLTWH(280, 40 + i * 28.0, 180, 20));
+  }
+  final bytes = doc.saveSync();
+  doc.dispose();
+  return bytes;
+}
+
 void main() {
   test('printed contents with a page offset gives the chapters', () async {
     final book = await readPdf(_bytes(novelPdf()), fallbackTitle: 'lighthouse.pdf');
@@ -124,6 +155,35 @@ void main() {
     doc.dispose();
     expect(readPdf(_bytes(bytes)),
         throwsA(isA<PdfFormatError>().having((e) => e.message, 'message', contains('scanned'))));
+  });
+
+  test('two columns read down one column before the other', () async {
+    final book = await readPdf(_bytes(twoColumnPdf()), fallbackTitle: 'two-col.pdf');
+    final text = book.chapters.expand((c) => c.paragraphs!).join(' ');
+    // All four left-column lines come before any right-column line.
+    expect(text.indexOf('told fourth'), lessThan(text.indexOf('told fifth')));
+    expect(text, contains('told first'));
+    expect(text, contains('told eighth'));
+  });
+
+  test('a half-scanned PDF is refused with the bad page numbers', () {
+    PdfLine line(int page, double top, String text) =>
+        PdfLine(page, top, 30, 330, 12, text);
+    final pages = [
+      for (var p = 0; p < 20; p++)
+        if (p == 5 || p == 6 || p == 12)
+          <PdfLine>[] // scanned pages with no text layer
+        else
+          [line(p, 50, 'This page number $p has plenty of story text here.')],
+    ];
+    expect(() => buildPdfBook(pages, [], title: 'mixed'),
+        throwsA(isA<PdfFormatError>().having((e) => e.message, 'message', contains('6–7, 13'))));
+    // A couple of blank pages (title, illustration) are still fine.
+    final mostlyFull = [
+      for (var p = 0; p < 20; p++)
+        if (p == 3) <PdfLine>[] else [line(p, 50, 'Story text on page $p here.')],
+    ];
+    expect(buildPdfBook(mostlyFull, [], title: 'ok').chapters, isNotEmpty);
   });
 
   final dir = Platform.environment['BOOK_FIXTURES_DIR'];
