@@ -12,6 +12,7 @@ import 'package:audiobook/web/chapter_extractor.dart';
 import 'package:audiobook/web/page_fetcher.dart';
 import 'package:audiobook/web/site_recipes.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 /// A playlist that only moves when the test says so.
@@ -492,6 +493,34 @@ void main() {
       expect(r.message, contains('offline'));
     });
 
+    test('a dropped connection is retried, not fatal', () async {
+      final source = _FlakySource(
+          failures: 1,
+          failWith: () => http.ClientException('Connection closed'));
+      final r = reader(source,
+          retryWaits: const [Duration(milliseconds: 20)]);
+      await r.open(book);
+      await until(() => r.queued.length == 8, 'both chapters despite the drop');
+      expect(source.failures, 0);
+      expect(r.status, ReaderStatus.reading);
+    });
+
+    test('a stale player index falls back to regenerating', () async {
+      final throwing = _ThrowingOut();
+      final r = reader(FakeSource(1), audio: throwing);
+      await r.open(book);
+      await settled(() => r.queued.length);
+      expect(r.queued, hasLength(4));
+      // The sentence is queued but the player rejects the seek: instead
+      // of throwing, the chapter is regenerated from the cache.
+      throwing.calls.clear();
+      await r.jumpTo(0, 1);
+      await settled(() => r.queued.length);
+      expect(r.queued, [(0, 1), (0, 2), (0, 3)]);
+      expect(throwing.calls, contains('start(play: true)'));
+      expect(r.status, ReaderStatus.reading);
+    });
+
     test('a sentence the voice cannot say (it is skipped)', () async {
       synth.failOn = {'The second line.'};
       final r = reader(FakeSource(1));
@@ -725,8 +754,9 @@ ${withNext ? '<a href="/ch${n + 1}">Next Chapter</a>' : ''}
 class _FlakySource implements ChapterSource {
   int failures;
   final loads = <int>[];
+  final Object Function()? failWith;
 
-  _FlakySource({required this.failures});
+  _FlakySource({required this.failures, this.failWith});
 
   @override
   Future<ExtractedChapter?> load(Book book, int index) async {
@@ -734,10 +764,16 @@ class _FlakySource implements ChapterSource {
     if (index > 1) return null;
     if (index == 1 && failures > 0) {
       failures--;
-      throw const FetchError('You appear to be offline.');
+      throw failWith?.call() ?? const FetchError('You appear to be offline.');
     }
     return _chapter(index);
   }
+}
+
+/// playFrom always throws: the player playlist was rebuilt under us.
+class _ThrowingOut extends FakeOut {
+  @override
+  Future<void> playFrom(int index) async => throw StateError('stale index');
 }
 
 /// One chapter with the given paragraphs.

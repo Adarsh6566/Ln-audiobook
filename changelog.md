@@ -5,6 +5,26 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #7: wider retries, stall re-check, awaited play, stale-index fallback (user to verify on device)
+- Retryable failures widened: `http.ClientException`, `TlsException`,
+  `CertificateException`, `OSError` join the retry set (dropped
+  connections and TLS hiccups no longer fail immediately). Delays were
+  already generation-checked; verified the fetch layer already has
+  30 s send / 60 s body / 40 s browser timeouts, so no new timeout
+  was needed (audit claim did not hold on re-read).
+- Stall race fixed: completed-state re-checked after append, so a
+  completion firing mid-append can't strand the player.
+- `AudioOut.start` now awaits `play()` (missing/locked files surface
+  instead of a silent "reading" with no sound).
+- `jumpTo` falls back to `_restart` when the playlist was rebuilt
+  under it instead of throwing on a stale index.
+- Marks: unknown-length (`total: 0`) bookmarks are dropped, not
+  stored — no more sticky bogus positions.
+- New tests: dropped-connection retry, stale-index fallback.
+- Verified: `dart analyze` clean; reader suite 31/31; full suite
+  185 passed, 0 regressions (only the 10 pre-existing golden
+  tests awaiting owner masters).
+
 ### 2026-11-20 — Fix #6: atomic writes + corrupt-file hardening (user to verify on device)
 - `saveChapter`, `saveCoverBytes`, settings `_save`, recipes `_write`:
   all go through `.tmp` + rename now. A kill mid-write leaves the

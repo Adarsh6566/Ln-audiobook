@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../audio/loudness.dart';
@@ -164,7 +165,14 @@ class ReaderController extends ChangeNotifier {
     final i = _queue.indexWhere(
         (q) => q.chapter == chapterIndex && q.sentence == sentenceIndex);
     if (i >= 0) {
-      await out.playFrom(i);
+      try {
+        await out.playFrom(i);
+      } catch (_) {
+        // The playlist was rebuilt under us (e.g. the idle release
+        // cleared it): regenerate from the target instead of throwing.
+        await _restart(chapterIndex, sentenceIndex, autoplay: true);
+        return;
+      }
       _setStatus(ReaderStatus.reading);
       return;
     }
@@ -326,7 +334,10 @@ class ReaderController extends ChangeNotifier {
             // so a completed player means the listener is waiting for us.
             final stalled = out.isCompleted;
             await out.append(item);
-            if (stalled) {
+            // Re-checked: completed may have fired while append was in
+            // flight, which would strand the player on "completed" with
+            // an unplayed item.
+            if (stalled || out.isCompleted) {
               final waited = _stalledAt == null
                   ? ''
                   : ' after ${DateTime.now().difference(_stalledAt!).inSeconds} s';
@@ -499,7 +510,11 @@ class ReaderController extends ChangeNotifier {
       e is TimeoutException ||
       e is SocketException ||
       e is HttpException ||
-      e is HandshakeException;
+      e is HandshakeException ||
+      e is http.ClientException ||
+      e is TlsException ||
+      e is CertificateException ||
+      e is OSError;
 
   /// Logs how fast the voice runs every 25 sentences: below 1× real time
   /// it can't keep up, and playback will wait for it.
@@ -563,10 +578,15 @@ class ReaderController extends ChangeNotifier {
     if (q.sentence == 0) {
       b.marks.remove(q.chapter);
     } else {
-      b.marks[q.chapter] = (
-        sentence: q.sentence,
-        total: _chapters[q.chapter]?.utterances.length ?? 0,
-      );
+      // No known length (chapter evicted from memory): don't record a
+      // total of 0, which resumeAt could never clear and would stick as
+      // a bogus mid-chapter bookmark.
+      final total = _chapters[q.chapter]?.utterances.length ?? 0;
+      if (total > 0) {
+        b.marks[q.chapter] = (sentence: q.sentence, total: total);
+      } else {
+        b.marks.remove(q.chapter);
+      }
     }
     _wakeProducer();
     notifyListeners();

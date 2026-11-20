@@ -120,7 +120,9 @@ class JustAudioOut implements AudioOut {
   @override
   Future<void> start(List<AudioItem> items, {required bool play}) async {
     await player.setAudioSources([for (final i in items) _source(i)]);
-    if (play) player.play(); // completes only when playback stops
+    // Awaited (not fire-and-forget): missing or locked files surface here
+    // instead of silently leaving the reader in "reading" with no sound.
+    if (play) await player.play();
   }
 
   @override
