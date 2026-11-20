@@ -28,6 +28,14 @@ enum _Engine { device, ai }
 /// order the pages, read them, check the text, then save the book.
 const _stages = ['Capture', 'Order', 'Read', 'Review', 'Save'];
 
+/// Moves an item within a list for drag-reorder. The platform's
+/// onReorderItem callback already adjusts for the removed item, so no
+/// index arithmetic belongs here: a stale `- 1` adjustment (from the old
+/// onReorder API) would silently corrupt the page order (issue #12).
+void movePhoto<T>(List<T> list, int from, int to) {
+  list.insert(to, list.removeAt(from));
+}
+
 /// Collect photos of book pages (camera or gallery), put them in order,
 /// read their text, then check it before it goes on the shelf.
 class PhotoImportScreen extends StatefulWidget {
@@ -223,8 +231,8 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                     itemCount: _pages.length,
                     buildDefaultDragHandles: !busy,
-                    onReorderItem: (from, to) => setState(
-                        () => _pages.insert(to, _pages.removeAt(from))),
+                    onReorderItem: (from, to) =>
+                        setState(() => movePhoto(_pages, from, to)),
                     itemBuilder: (context, i) => Card(
                       key: ObjectKey(_pages[i]),
                       margin: const EdgeInsets.symmetric(
