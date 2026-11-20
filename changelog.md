@@ -5,6 +5,28 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #9: TTS engine supervisor (user to verify on device)
+- Start timeout (60 s, typed `VoiceLoadError`): a dead/hung worker
+  can no longer hang "Loading voice…" forever; corrupt models get a
+  delete-and-redownload message. Missing-file and native-load errors
+  keep their distinct messages.
+- Exit watchdog: a mid-life isolate crash fails all waiting
+  syntheses with `TtsCrashedError` instead of stalling the producer
+  silently; the reader surfaces it and can start a fresh engine.
+- Generational starts: a select/remove/threads change mid-load
+  disposes the stale engine instead of installing the wrong voice;
+  removed voices can no longer be resurrected by prewarm.
+- Idempotent `dispose()` + synthesize-after-dispose fails fast
+  instead of hanging.
+- Deliberately untested by new unit tests: the supervisor needs
+  real isolates + native models (no fake can exercise it). The
+  existing real-voice `tts_engine_test` passes with these changes
+  (Michael load+synthesize green on this machine), covering
+  start/handshake/synth/dispose. Owner check: rapid voice
+  switching in the picker, remove-while-loading, long sessions.
+- `dart analyze` clean; full suite 191 passed, 0 regressions
+  (only the 10 pre-existing golden tests awaiting owner masters).
+
 ### 2026-11-20 — Fix #8: next-link safety (user to verify on device)
 - Loops and self-links stop instead of growing the shelf: a "next"
   URL already on the book ends the book (no visited-set model change

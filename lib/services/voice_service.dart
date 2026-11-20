@@ -100,19 +100,35 @@ class VoiceService extends ChangeNotifier {
     }
     return _starting ??= () async {
       try {
-        _stopEngine();
-        final v = voice;
-        if (!isInstalled(v)) {
-          throw StateError('The ${v.name} voice is not downloaded yet. '
-              'Download it on the home screen or in Settings → Voice.');
+        for (var attempt = 0;; attempt++) {
+          _stopEngine();
+          final v = voice;
+          final id = v.id;
+          final th = threads;
+          if (!isInstalled(v)) {
+            throw StateError('The ${v.name} voice is not downloaded yet. '
+                'Download it on the home screen or in Settings → Voice.');
+          }
+          final watch = Stopwatch()..start();
+          final e =
+              await TtsEngine.start(await store.locate(v), numThreads: th);
+          if (!isInstalled(v) || id != voice.id || th != threads) {
+            // A select()/remove()/threads change landed mid-start (or the
+            // voice was deleted): never install the stale engine, or the
+            // wrong voice would speak (issue #9).
+            e.dispose();
+            if (attempt >= 2) {
+              throw StateError(
+                  'The voice changed while loading; please try again.');
+            }
+            continue;
+          }
+          lastLoadTime = watch.elapsed;
+          _engine = e;
+          _engineVoiceId = id;
+          _engineThreads = th;
+          return e;
         }
-        final watch = Stopwatch()..start();
-        final e = await TtsEngine.start(await store.locate(v), numThreads: threads);
-        lastLoadTime = watch.elapsed;
-        _engine = e;
-        _engineVoiceId = v.id;
-        _engineThreads = threads;
-        return e;
       } finally {
         _starting = null;
       }

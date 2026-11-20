@@ -30,10 +30,32 @@ abstract interface class SpeechSynth {
   Future<SynthResult> synthesize(String text, {double speed});
 }
 
+/// The voice model failed to load or took too long (user-readable).
+class VoiceLoadError implements Exception {
+  final String message;
+
+  const VoiceLoadError(this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// The voice isolate died after starting: every waiting synthesis fails
+/// loudly instead of hanging the producer forever.
+class TtsCrashedError implements Exception {
+  final String message;
+
+  const TtsCrashedError(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class TtsEngine implements SpeechSynth {
   final Isolate _isolate;
   final SendPort _toWorker;
   final ReceivePort _fromWorker;
+  final ReceivePort _exits;
   @override
   final int sampleRate;
   final int speakerId;
@@ -43,16 +65,39 @@ class TtsEngine implements SpeechSynth {
 
   final _pending = <int, Completer<SynthResult>>{};
   var _nextId = 0;
+  var _disposed = false;
 
-  TtsEngine._(this._isolate, this._toWorker, this._fromWorker,
+  TtsEngine._(this._isolate, this._toWorker, this._fromWorker, this._exits,
       this.sampleRate, this.speakerId, this.lang);
 
-  static Future<TtsEngine> start(VoiceFiles files, {int numThreads = 4}) async {
+  static Future<TtsEngine> start(VoiceFiles files,
+      {int numThreads = 4,
+      Duration startTimeout = const Duration(seconds: 60)}) async {
     final fromWorker = ReceivePort();
-    final isolate = await Isolate.spawn(_workerMain, fromWorker.sendPort);
-    final events = StreamIterator(fromWorker);
+    final exits = ReceivePort();
+    final isolate = await Isolate.spawn(
+      _workerMain,
+      fromWorker.sendPort,
+      onExit: exits.sendPort,
+    );
+    void abandon() {
+      isolate.kill(priority: Isolate.immediate);
+      fromWorker.close();
+      exits.close();
+    }
 
-    await events.moveNext();
+    final events = StreamIterator(fromWorker);
+    Future<bool> next() => events.moveNext().timeout(
+          startTimeout,
+          onTimeout: () => throw const VoiceLoadError(
+              'The voice took too long to load. The model files may be '
+              'corrupt — try deleting and re-downloading the voice.'),
+        );
+    if (!await next()) {
+      abandon();
+      throw const VoiceLoadError(
+          'The voice failed to start. Try deleting and re-downloading it.');
+    }
     final toWorker = events.current as SendPort;
     toWorker.send({
       'type': 'init',
@@ -60,16 +105,27 @@ class TtsEngine implements SpeechSynth {
       'numThreads': numThreads,
     });
 
-    await events.moveNext();
+    if (!await next()) {
+      abandon();
+      throw const VoiceLoadError(
+          'The voice failed to start. Try deleting and re-downloading it.');
+    }
     final ready = events.current as Map;
     if (ready['type'] == 'error') {
-      isolate.kill(priority: Isolate.immediate);
-      fromWorker.close();
+      abandon();
       throw StateError('Voice failed to load: ${ready['message']}');
     }
 
-    final engine = TtsEngine._(isolate, toWorker, fromWorker,
+    final engine = TtsEngine._(isolate, toWorker, fromWorker, exits,
         ready['sampleRate'] as int, files.speakerId, files.lang);
+    // Worker death watch: a crash after startup used to hang every
+    // waiting synthesis forever. Fail them loudly instead so the reader
+    // reports the error and can start a fresh engine.
+    exits.listen((_) {
+      engine._failAll(const TtsCrashedError(
+          'The voice stopped unexpectedly. Reading will pick up again '
+          'once its engine is restarted.'));
+    });
     // Hand the rest of the stream to the engine's dispatcher.
     () async {
       while (await events.moveNext()) {
@@ -82,6 +138,10 @@ class TtsEngine implements SpeechSynth {
   /// Requests are queued on the worker and answered in order.
   @override
   Future<SynthResult> synthesize(String text, {double speed = 1.0}) {
+    if (_disposed) {
+      // A reply can never come back: fail fast instead of hanging.
+      throw StateError('TTS engine disposed');
+    }
     if (!canSpeak(lang, text)) {
       // Never hand the model text it has no pronunciation data for: for
       // Telugu that takes the whole app down. A short silence stands in; the
@@ -105,13 +165,31 @@ class TtsEngine implements SpeechSynth {
   }
 
   void dispose() {
-    _toWorker.send({'type': 'dispose'});
+    if (_disposed) return; // double-dispose (e.g. close racing a switch)
+    _disposed = true;
+    try {
+      _toWorker.send({'type': 'dispose'});
+    } catch (_) {
+      // The worker is already gone; the kill below still runs.
+    }
+    _failAll(StateError('TTS engine disposed'));
+    _fromWorker.close();
+    _exits.close();
+    _isolate.kill();
+  }
+
+  /// Fails everything still waiting (worker death, dispose). Never throws,
+  /// even if a reply already completed one of them.
+  void _failAll(Object error) {
+    if (_pending.isEmpty) return;
     for (final c in _pending.values) {
-      c.completeError(StateError('TTS engine disposed'));
+      try {
+        c.completeError(error);
+      } catch (_) {
+        // A racing reply already completed it.
+      }
     }
     _pending.clear();
-    _fromWorker.close();
-    _isolate.kill();
   }
 
   void _onMessage(Map msg) {
