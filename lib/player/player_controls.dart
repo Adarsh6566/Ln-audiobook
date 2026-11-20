@@ -4,6 +4,11 @@ import 'package:just_audio/just_audio.dart';
 /// Bottom player bar: seek bar, back/forward 10 s, and a large play/pause.
 /// The same play/pause also appears in the notification and on the lock
 /// screen (via just_audio_background), so these stay in sync automatically.
+///
+/// Lab-only widget: the player holds benchmark sentences here, never book
+/// audio. Do NOT reuse it to drive book playback — that must go through
+/// ReaderController.togglePlay/_restart, or book position and the producer
+/// fall out of sync and the book never advances (issue #5).
 class PlayerControls extends StatelessWidget {
   final AudioPlayer player;
 
@@ -66,7 +71,9 @@ class PlayerControls extends StatelessWidget {
             if (playing) {
               await player.pause();
             } else {
-              if (finished) await player.seek(Duration.zero);
+              // Restart the whole sample from the first sentence: a bare
+              // seek(0) would resume the last sentence only.
+              if (finished) await player.seek(Duration.zero, index: 0);
               player.play();
             }
           },

@@ -5,6 +5,20 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #5, scoped to where it bites (user to verify on device)
+- Finding: the feared book-advancement bug does NOT manifest — the
+  only `PlayerControls` instance drives Voice Lab benchmark audio,
+  while book UIs (`_Controls`, mini-player) already go through
+  `ReaderController`. No controller wiring was changed.
+- Real fix in scope: replay-after-finished restarts the whole lab
+  sample from sentence 0 (`seek(0, index: 0)`); before it resumed the
+  last sentence. Plus a guard comment so nobody reuses this widget
+  for book playback later.
+- No automated test (needs platform channels; no player fake in
+  repo): verify in Voice Lab — play a sample to the end, press play,
+  it restarts from the beginning.
+- `dart analyze`: clean.
+
 ### 2026-11-20 — Fix #3: voice-keyed audio cache (user to verify on device)
 - Each chapter audio folder carries a `voice` marker (`voiceId`
   + sample rate). A mismatch wipes that chapter so the new voice
