@@ -8,6 +8,8 @@ import 'package:audiobook/services/voice_service.dart';
 import 'package:audiobook/tts/custom_voice.dart';
 import 'package:audiobook/tts/voice_pack.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
 /// Serves files over HTTP, honouring Range requests like GitHub and
@@ -397,6 +399,131 @@ void main() {
       expect((back.id, back.name, back.speakerId, back.pack.model),
           (v.id, v.name, 2, VoiceModel.kitten));
       expect(back.pack.files, v.pack.files);
+    });
+
+    test('a full custom voice round-trips every field', () {
+      const pack = VoicePack(
+        id: 'hf-x--y', model: VoiceModel.piper, sizeMb: 120,
+        hfRepo: 'x/y', hfPath: 'te/te_IN/medium/medium',
+        files: ['te_IN-x-medium.onnx', 'te_IN-x-medium.onnx.json'],
+        rawPiper: true, espeakVoice: 'te', language: 'Telugu',
+        espeakFiles: const {'te_dict': 'https://x/te_dict'},
+      );
+      const v = Voice(
+          id: 'hf-x--y#3', name: 'Custom', description: 'd', speakerId: 3,
+          noiseScale: 0.5, noiseScaleW: 0.9, steps: 7, lang: 'te',
+          pack: pack);
+      final back = voiceFromJson(voiceToJson(v) as Map<String, dynamic>);
+      expect(back.id, v.id);
+      expect(back.name, v.name);
+      expect(back.speakerId, 3);
+      expect(back.noiseScale, 0.5);
+      expect(back.noiseScaleW, 0.9);
+      expect(back.steps, 7);
+      expect(back.lang, 'te');
+      expect(back.pack.id, pack.id);
+      expect(back.pack.model, VoiceModel.piper);
+      expect(back.pack.sizeMb, 120);
+      expect(back.pack.hfRepo, 'x/y');
+      expect(back.pack.hfPath, 'te/te_IN/medium/medium');
+      expect(back.pack.files, pack.files);
+      expect(back.pack.rawPiper, isTrue);
+      expect(back.pack.espeakVoice, 'te');
+      expect(back.pack.language, 'Telugu');
+      expect(back.pack.espeakFiles, {'te_dict': 'https://x/te_dict'});
+    });
+
+    test('old custom-voice saves load with defaults', () {
+      final back = voiceFromJson({
+        'id': 'x#0',
+        'name': 'Old',
+        'speakerId': 1,
+        'pack': {
+          'id': 'hf-old', 'model': 'piper', 'sizeMb': 61,
+          'hfRepo': 'o/n', 'files': ['a.onnx'],
+        },
+      });
+      expect(back.noiseScale, 0.667);
+      expect(back.noiseScaleW, 0.8);
+      expect(back.steps, 5);
+      expect(back.lang, 'en');
+      expect(back.pack.hfPath, '');
+      expect(back.pack.rawPiper, isFalse);
+      expect(back.pack.espeakVoice, 'en-us');
+      expect(back.pack.language, 'English');
+      expect(back.pack.espeakFiles, isEmpty);
+      // Unknown model names fall back instead of throwing.
+      final broken = voiceFromJson({
+        'id': 'y#0', 'name': 'Bad', 'speakerId': 0,
+        'pack': {
+          'id': 'p', 'model': 'bogus', 'sizeMb': 1,
+          'hfRepo': 'o/n', 'files': [],
+        },
+      });
+      expect(broken.pack.model, VoiceModel.piper);
+    });
+
+    test('voices in a subfolder are found with their path', () {
+      List<(String, int)> l(List<String> n) =>
+          [for (final x in n) (x, 1024 * 1024)];
+      // Root has nothing usable; the voice lives one folder down.
+      final listing = l([
+        'README.md',
+        'te/te_IN/maya/medium/te_IN-maya-medium.onnx',
+        'te/te_IN/maya/medium/te_IN-maya-medium.onnx.json',
+      ]);
+      expect(
+          () => detectVoicePack('o/n', listing), throwsA(isA<CustomVoiceError>()));
+      final pack = detectVoicePackAnywhere('o/n', listing);
+      expect(pack.hfPath, 'te/te_IN/maya/medium');
+      expect(pack.rawPiper, isTrue);
+      expect(pack.espeakVoice, 'te');
+      expect(pack.files,
+          ['te/te_IN/maya/medium/te_IN-maya-medium.onnx', 'te/te_IN/maya/medium/te_IN-maya-medium.onnx.json']);
+    });
+
+    test('raw Piper repos are detected, incl. Telugu ones', () {
+      List<(String, int)> l(List<String> n) =>
+          [for (final x in n) (x, 1024 * 1024)];
+      final en = detectVoicePack('o/n',
+          l(['en_US-ryan-medium.onnx', 'en_US-ryan-medium.onnx.json']));
+      expect(en.rawPiper, isTrue);
+      expect(en.espeakVoice, 'en-us');
+      expect(en.espeakFiles, isEmpty);
+
+      final te = detectVoicePack('o/n',
+          l(['te_IN-venkatesh-medium.onnx', 'te_IN-venkatesh-medium.onnx.json']));
+      expect(te.rawPiper, isTrue);
+      expect(te.espeakVoice, 'te');
+      expect(te.language, 'Telugu');
+      expect(te.espeakFiles.keys, ['te_dict']);
+    });
+
+    test('repo listing falls back from main to master', () async {
+      String branchOf(http.BaseRequest r) =>
+          RegExp(r'/tree/([^?]+)').firstMatch(r.url.path)!.group(1)!;
+      final client = MockClient((request) async {
+        if (branchOf(request) == 'main') {
+          return http.Response('Not found', 404);
+        }
+        return http.Response(
+            jsonEncode([
+              {'type': 'file', 'path': 'a.onnx', 'size': 100},
+              {'type': 'file', 'path': 'a.onnx.json', 'size': 10},
+            ]),
+            200);
+      });
+      final listing =
+          await listHfRepo('o/n', client: client);
+      expect(listing, [('a.onnx', 100), ('a.onnx.json', 10)]);
+    });
+
+    test('a gated repo says so instead of failing cryptically', () async {
+      final client = MockClient((_) async => http.Response('forbidden', 403));
+      await expectLater(
+          listHfRepo('o/n', client: client),
+          throwsA(predicate((e) =>
+              e is CustomVoiceError && '$e'.contains('gated'))));
     });
   });
 

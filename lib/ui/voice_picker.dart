@@ -19,6 +19,40 @@ class VoicePicker extends StatelessWidget {
     s.voice.prewarm();
   }
 
+  /// Deleting a download shared with another voice (e.g. Sam and Ava
+  /// share one pack) uninstalls it for both, so say so first.
+  Future<void> _removeWithConfirm(BuildContext context, Voice v) async {
+    final s = AppServices.instance;
+    final sharers = [
+      for (final o in s.settings.allVoices)
+        if (o.id != v.id && o.pack.id == v.pack.id) o.name,
+    ];
+    if (sharers.isNotEmpty && context.mounted) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Delete ${v.name}?'),
+          content: Text('This download is also used by '
+              '${sharers.join(', ')}. Deleting it removes the voice for '
+              'them too.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Delete')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    await s.voice.remove(v);
+    if (s.settings.customVoices.any((c) => c.id == v.id)) {
+      await s.settings.removeCustomVoice(v);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppServices.instance;
@@ -37,12 +71,7 @@ class VoicePicker extends StatelessWidget {
               onSelect: () => _select(context, v),
               onDownload: () => s.voice.install(v),
               onCancel: () => s.voice.cancelInstall(v.pack),
-              onRemove: () async {
-                await s.voice.remove(v);
-                if (s.settings.customVoices.any((c) => c.id == v.id)) {
-                  await s.settings.removeCustomVoice(v);
-                }
-              },
+              onRemove: () => _removeWithConfirm(context, v),
             ),
           if (s.voice.error != null)
             Padding(
@@ -76,6 +105,11 @@ class VoicePicker extends StatelessWidget {
             const Text('Paste a Hugging Face link to a sherpa-onnx voice '
                 '(Piper, Kitten, Kokoro or Supertonic), e.g. '
                 'huggingface.co/csukuangfj/vits-piper-en_US-ryan-medium'),
+            const SizedBox(height: 8),
+            const Text(
+                'Only install voices you trust: models run as native '
+                'code on your phone. Voice licences are not checked by '
+                'this app.'),
             TextField(
                 controller: link,
                 decoration: const InputDecoration(labelText: 'Link')),
@@ -104,7 +138,26 @@ class VoicePicker extends StatelessWidget {
     try {
       final repo = parseHfRepo(link.text);
       if (repo == null) throw const CustomVoiceError('That is not a Hugging Face link.');
-      final pack = detectVoicePack(repo, await listHfRepo(repo));
+      final pack = detectVoicePackAnywhere(repo, await listHfRepo(repo));
+      if (pack.sizeMb > maxUnaskedDownloadMb && context.mounted) {
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Large download'),
+            content: Text(
+                'This voice is about ${pack.sizeMb} MB. Download it anyway?'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(c, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('Download')),
+            ],
+          ),
+        );
+        if (proceed != true) return;
+      }
       final sid = int.tryParse(speaker.text.trim()) ?? 0;
       final voice = Voice(
         id: '${pack.id}#$sid',
@@ -112,6 +165,7 @@ class VoicePicker extends StatelessWidget {
         description: 'Added from huggingface.co/$repo',
         pack: pack,
         speakerId: sid,
+        lang: pack.language == 'Telugu' ? 'te' : 'en',
       );
       await s.settings.addCustomVoice(voice);
       messenger.showSnackBar(SnackBar(

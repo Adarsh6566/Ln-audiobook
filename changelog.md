@@ -5,6 +5,30 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #11: custom HF voices round-trip + detection (user to verify on device)
+- `voiceToJson`/`voiceFromJson` now persist everything (tuning,
+  lang, all `VoicePack` fields incl. `hfPath`, raw-Piper flags,
+  espeak data) with a `v: 1` marker; old saves load with the
+  previous defaults; unknown model names fall back instead of
+  throwing.
+- Detection: searches subfolders (shallowest first) and records
+  `hfPath`; raw Piper repos (`.onnx` + `.onnx.json`, no tokens)
+  are accepted and converted; Telugu `te_*` raw-Piper repos get
+  the Telugu voice + pronunciation dict automatically.
+- Repo listing tries `main` then `master`, has a 30 s timeout, and
+  reports gated repos / outages in plain language.
+- UI: trust + licence note in the add dialog, >300 MB size
+  confirm, per-voice `lang` (Telugu customs actually speak Telugu
+  now), shared-pack delete warns which voices share it.
+- New tests: full round-trip, legacy-defaults load, subfolder +
+  raw-Piper (+Telugu) detection, branch fallback, gated-repo
+  message, espeak validation, cancel + remove-during-install.
+- Deliberately not done: `speakerId` range validation (needs model
+  metadata), hard download-size caps beyond the confirm dialog.
+- Verified: `dart analyze` clean; full suite 206 passed, 0
+  regressions (only the 10 pre-existing golden tests awaiting
+  owner masters).
+
 ### 2026-11-20 — Fix #10: verifying voice installer (user to verify on device)
 - JSON install manifest with per-file sizes; `verify()` adopts
   legacy markers (or drops broken ones); corrupted/missing files
