@@ -5,6 +5,26 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #12: photo/EPUB/PDF import hardening (user to verify on device)
+- Photo reorder verified against the Flutter 3.50 SDK: `onReorderItem`
+  already adjusts for the removed item, so the plain
+  removeAt/insert helper is correct — locked in with 5 unit tests
+  (a stale `- 1` from the old API would silently corrupt page order).
+- EPUB: malformed `container.xml`/package files now raise a clear
+  `EpubFormatError` instead of an XML crash; encrypted (DRM) books are
+  detected via `META-INF/encryption.xml` and refused in plain language.
+- PDF two-column: the text library merges same-row fragments across the
+  whole page, so lines are now re-split at gutter-wide word gaps
+  (via `wordCollection` bounds) and ordered down one column before the
+  other; single-column pages pass through untouched, and a false cut is
+  harmless (same-row fragments rejoin). Test builds a two-column PDF
+  and asserts left-before-right order.
+- Half-scanned PDFs (≥3 and ≥10% pages with no text layer) are refused
+  with the exact page numbers plus a pointer to Photos import, instead
+  of shelving a mostly-missing book; a couple of blank pages stay fine.
+- Verified: `dart analyze` clean (only pre-existing warnings);
+  `pdf` + `photo_order` + `epub` suites pass (21 passed, 4 fixture skips).
+
 ### 2026-11-20 — Fix #11: custom HF voices round-trip + detection (user to verify on device)
 - `voiceToJson`/`voiceFromJson` now persist everything (tuning,
   lang, all `VoicePack` fields incl. `hfPath`, raw-Piper flags,
