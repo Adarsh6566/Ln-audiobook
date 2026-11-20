@@ -46,14 +46,29 @@ ImportedBook readEpub(List<int> bytes) {
 
   final container = text('META-INF/container.xml');
   if (container == null) throw const EpubFormatError('missing container.xml');
-  final opfPath = XmlDocument.parse(container)
-      .findAllElements('rootfile')
-      .firstOrNull
-      ?.getAttribute('full-path');
-  final opfText = opfPath == null ? null : text(opfPath);
-  if (opfText == null) throw const EpubFormatError('missing package file');
-  final opf = XmlDocument.parse(opfText);
-  final base = Uri.parse(opfPath!);
+  final XmlDocument containerDoc;
+  final XmlDocument opf;
+  final Uri base;
+  try {
+    containerDoc = XmlDocument.parse(container);
+    final opfPath = containerDoc
+        .findAllElements('rootfile')
+        .firstOrNull
+        ?.getAttribute('full-path');
+    final opfText = opfPath == null ? null : text(opfPath);
+    if (opfText == null) throw const EpubFormatError('missing package file');
+    opf = XmlDocument.parse(opfText);
+    base = Uri.parse(opfPath!);
+  } on XmlException {
+    // Encrypted (DRM) books fail here too, since their XML is ciphertext.
+    if (zip.findFile('META-INF/encryption.xml') != null) {
+      throw const EpubFormatError(
+          'this book has DRM copy protection and cannot be opened');
+    }
+    throw const EpubFormatError('the EPUB package file is damaged');
+  } on EpubFormatError {
+    rethrow;
+  }
 
   String meta(String name) =>
       opf.findAllElements(name, namespaceUri: '*').firstOrNull?.innerText.trim() ?? '';
