@@ -15,8 +15,11 @@ class VoiceService extends ChangeNotifier {
 
   final _installed = <String>{};
 
-  /// Pack id → download progress (0..1), while installing.
+  /// Install progress keyed by pack id (0..1), while installing.
   final installing = <String, double>{};
+
+  /// One live cancellation token per in-flight install.
+  final _cancels = <String, InstallCancel>{};
   InstallStage? stage;
   String? error;
 
@@ -45,11 +48,15 @@ class VoiceService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Installs the selected voice (or [v]).
+  /// Installs the selected voice (or [v]). Concurrent calls for the same
+  /// pack share the one install; cancelling or removing mid-install
+  /// leaves no error behind and no half-claimed "installed" state.
   Future<void> install([Voice? v]) async {
     final target = v ?? voice;
     final pack = target.pack;
     if (installing.containsKey(pack.id)) return;
+    final cancel = InstallCancel();
+    _cancels[pack.id] = cancel;
     error = null;
     installing[pack.id] = 0;
     stage = InstallStage.downloading;
@@ -59,27 +66,63 @@ class VoiceService extends ChangeNotifier {
         stage = s;
         installing[pack.id] = f;
         notifyListeners();
-      });
+      }, cancel: cancel);
+      // A remove() landed while installing: the files are gone, so do
+      // not claim the install succeeded.
+      if (cancel.isCancelled) return;
       _installed.add(pack.id);
+    } on InstallCancelledError {
+      // Deliberate: a cancelled install is not a failure.
     } catch (e) {
+      // A remove() during install deletes the directory out from under
+      // the worker: stay silent rather than reporting a failure the
+      // user asked for by removing.
+      if (!identical(_cancels[pack.id], cancel)) return;
       error = 'Voice download failed: $e';
     } finally {
-      installing.remove(pack.id);
-      stage = installing.isEmpty ? null : stage;
-      notifyListeners();
+      if (identical(_cancels[pack.id], cancel)) {
+        _cancels.remove(pack.id);
+        installing.remove(pack.id);
+        stage = installing.isEmpty ? null : stage;
+        notifyListeners();
+      }
+      cancel.complete();
     }
+  }
+
+  /// Asks an in-flight install of [pack] to stop at the next chunk.
+  /// The `.part` file is kept so installing again resumes.
+  void cancelInstall(VoicePack pack) {
+    _cancels[pack.id]?.cancel();
   }
 
   Future<void> remove(Voice v) async {
     if (_engineVoiceId == v.id) _stopEngine();
+    // Stop a concurrent install of the same pack first: otherwise it
+    // would recreate the marker after this delete and look installed.
+    // Waiting for the abort also closes the install's open files first,
+    // which Windows needs before the directory can go.
+    final cancel = _cancels.remove(v.pack.id);
+    cancel?.cancel();
+    installing.remove(v.pack.id);
+    error = null;
+    if (cancel != null) {
+      await cancel.done.timeout(const Duration(seconds: 5), onTimeout: () {});
+    }
     await store.remove(v.pack);
     _installed.remove(v.pack.id);
+    // Drop the shared pronunciation data when no installed voice needs
+    // it any more, so removed voices do not leave 100+ MB behind.
+    final stillNeeded = settings.allVoices
+        .any((o) => o.pack.needsEspeak && _installed.contains(o.pack.id));
+    if (!stillNeeded) await store.pruneSharedEspeak();
     notifyListeners();
   }
 
   /// Switches narrator. Takes effect on the next [engine] call.
   Future<void> select(Voice v) async {
     await settings.update(voiceId: v.id);
+    error = null; // an old failure should not linger under a new voice
     if (_engineVoiceId != v.id) _stopEngine();
     notifyListeners();
   }

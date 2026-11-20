@@ -5,6 +5,35 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### 2026-11-20 — Fix #10: verifying voice installer (user to verify on device)
+- JSON install manifest with per-file sizes; `verify()` adopts
+  legacy markers (or drops broken ones); corrupted/missing files
+  refetch instead of being trusted; archives validated via
+  `locate()`.
+- Truncated downloads are rejected loudly and resume on retry
+  (connect + stall timeouts; declared-vs-received length check;
+  `Range` resume preserved); cancelled installs stay silent and
+  keep the `.part` file; a dedicated cancel button sits next to
+  the progress spinner.
+- Removing a voice mid-install no longer resurrects it as
+  "installed": the in-flight install is cancelled, its completion
+  awaited (Windows file-lock safe), then the directory is deleted.
+- Empty pronunciation dicts fail loudly instead of breaking all
+  Telugu voices; shared espeak data is pruned when the last voice
+  needing it is gone; early `No pronunciation data` check happens
+  before downloading (archive packs keep the late check since they
+  may bundle their own).
+- Voice Lab no longer leaks per-sentence temp WAVs.
+- 9 new tests (fake-server truncation/cancel/resume/adopt/drop,
+  service-level cancel + remove-during-install, espeak validation).
+- Deliberately left: per-file expected sizes come from the last
+  successful install (no checksums — CDN would need a manifest
+  format that does not exist); no free-space precheck (no portable
+  API); progress denominator stays an estimate.
+- Verified: `dart analyze` clean; full suite 200 passed, 0
+  regressions (only the 10 pre-existing golden tests awaiting
+  owner masters).
+
 ### 2026-11-20 — Fix #9: TTS engine supervisor (user to verify on device)
 - Start timeout (60 s, typed `VoiceLoadError`): a dead/hung worker
   can no longer hang "Loading voice…" forever; corrupt models get a

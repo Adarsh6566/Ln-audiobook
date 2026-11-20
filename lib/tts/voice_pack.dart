@@ -4,6 +4,7 @@
 /// it's tuned. [VoiceStore] fetches packs and finds their files on disk.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -127,6 +128,38 @@ enum InstallStage { downloading, extracting, done }
 
 typedef InstallProgress = void Function(InstallStage stage, double fraction);
 
+/// Cooperative cancellation for a voice install. Checked between files and
+/// on every downloaded chunk; aborting keeps the `.part` file so a later
+/// install resumes where it stopped.
+class InstallCancel {
+  bool _cancelled = false;
+
+  /// Completes when the install that owns this token has unwound
+  /// (success, failure or cancellation), so [VoiceService.remove] can
+  /// wait for open files to close before deleting the directory.
+  final Completer<void> _done = Completer<void>();
+
+  /// True once [cancel] has been called.
+  bool get isCancelled => _cancelled;
+
+  Future<void> get done => _done.future;
+
+  void cancel() {
+    _cancelled = true;
+  }
+
+  void complete() {
+    if (!_done.isCompleted) _done.complete();
+  }
+}
+
+class InstallCancelledError implements Exception {
+  const InstallCancelledError();
+
+  @override
+  String toString() => 'Voice download cancelled.';
+}
+
 class VoiceStore {
   final Directory root;
 
@@ -143,33 +176,167 @@ class VoiceStore {
 
   Future<bool> isInstalled(VoicePack pack) => _marker(pack).exists();
 
-  Future<void> install(VoicePack pack, InstallProgress onProgress) async {
+  /// True when the install marker is present AND its files verify:
+  /// every recorded file exists with the recorded size. Repairs
+  /// bookkeeping without downloading: legacy timestamp markers are
+  /// validated with [locate] and adopted (or dropped when broken), and a
+  /// dead marker is deleted so the next install starts clean.
+  Future<bool> verify(VoicePack pack) async {
+    final marker = _marker(pack);
+    if (!await marker.exists()) return false;
+    Map? manifest;
+    try {
+      manifest = jsonDecode(await marker.readAsString()) as Map;
+    } catch (_) {
+      manifest = null;
+    }
+    if (manifest == null || manifest['v'] != 1) {
+      // Legacy marker (just a timestamp) or garbage: no sizes to check
+      // against, so validate via locate() and adopt what is on disk.
+      final dir = _packDir(pack);
+      if (pack.hfRepo != null) {
+        // Check downloadable files against the server before trusting
+        // them: a truncated earlier download must not be adopted.
+        for (final (name, url) in pack.downloads) {
+          final target = File(p.join(dir.path, name));
+          if (!await target.exists()) continue;
+          final want = await _remoteLength(url);
+          if (want != null && await target.length() != want) {
+            await target.delete();
+          }
+        }
+      }
+      try {
+        await locate(Voice(id: '', name: '', description: '', pack: pack));
+      } catch (_) {
+        await marker.delete();
+        return false;
+      }
+      await _writeMarker(pack, await _snapshot(dir));
+      return true;
+    }
+    final files = (manifest['files'] as Map?) ?? {};
+    for (final entry in files.entries) {
+      final f = File(p.join(_packDir(pack).path, entry.key as String));
+      if (!await f.exists() || await f.length() != (entry.value as num)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Relative path → byte size for everything installed under [dir],
+  /// skipping bookkeeping files (.installed, .prepared, .part, .tmp).
+  Future<Map<String, int>> _snapshot(Directory dir) async {
+    final out = <String, int>{};
+    if (!await dir.exists()) return out;
+    await for (final e in dir.list(recursive: true)) {
+      if (e is! File) continue;
+      final name = p.basename(e.path);
+      if (name.startsWith('.') || name.endsWith('.part') || name.endsWith('.tmp')) {
+        continue;
+      }
+      out[p.relative(e.path, from: dir.path)] = await e.length();
+    }
+    return out;
+  }
+
+  /// Sizes recorded by the last successful install (file name → bytes),
+  /// or empty when there is no (readable, current-version) manifest.
+  Future<Map<String, int>> _manifestSizes(VoicePack pack) async {
+    try {
+      final manifest =
+          jsonDecode(await _marker(pack).readAsString()) as Map;
+      if (manifest['v'] != 1) return {};
+      return {
+        for (final e in (manifest['files'] as Map).entries)
+          e.key as String: (e.value as num).toInt()
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+  Future<void> _writeMarker(VoicePack pack, Map<String, int> files) async {
+    final marker = _marker(pack);
+    final tmp = File('${marker.path}.tmp');
+    await tmp.writeAsString(jsonEncode({
+      'v': 1,
+      'installedAt': DateTime.now().toIso8601String(),
+      'files': files,
+    }));
+    await tmp.rename(marker.path);
+  }
+
+  /// The server's declared size for [url] (HEAD request), or null when it
+  /// cannot be determined. Never throws.
+  Future<int?> _remoteLength(Uri url) async {
+    final client = http.Client();
+    try {
+      final res = await client
+          .head(url)
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      return int.tryParse(res.headers['content-length'] ?? '');
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> install(VoicePack pack, InstallProgress onProgress,
+      {InstallCancel? cancel}) async {
+    if (cancel?.isCancelled == true) throw const InstallCancelledError();
     final dir = _packDir(pack);
     await dir.create(recursive: true);
+    if (pack.archiveUrl == null &&
+        pack.needsEspeak &&
+        !await _hasEspeak(dir) &&
+        !await _hasEspeak(_sharedEspeak) &&
+        installEspeak == null) {
+      // Fail before downloading anything: without pronunciation data the
+      // models cannot load at all. (Archive packs may bundle their own
+      // espeak data, so they still check after unpacking, below.)
+      throw StateError('No pronunciation data');
+    }
     if (pack.hfRepo != null) {
-      await _installFiles(pack, dir, onProgress);
+      await _installFiles(pack, dir, onProgress, cancel: cancel);
+      if (cancel?.isCancelled == true) throw const InstallCancelledError();
       if (pack.rawPiper) await _preparePiper(pack, dir);
     } else {
-      await _installArchive(pack, dir, onProgress);
+      await _installArchive(pack, dir, onProgress, cancel: cancel);
     }
     if (pack.needsEspeak && !await _hasEspeak(dir) && !await _hasEspeak(_sharedEspeak)) {
       if (installEspeak == null) throw StateError('No pronunciation data');
       await installEspeak!(_sharedEspeak);
     }
-    await _installEspeakFiles(pack);
+    await _installEspeakFiles(pack, cancel: cancel);
     await locate(Voice(id: '', name: '', description: '', pack: pack));
-    await _marker(pack).writeAsString(DateTime.now().toIso8601String());
+    await _writeMarker(pack, await _snapshot(dir));
     onProgress(InstallStage.done, 1);
   }
 
   /// Fetches pronunciation dictionaries the shipped English data lacks.
-  Future<void> _installEspeakFiles(VoicePack pack) async {
+  /// Empty files are rejected (a truncated dict breaks every voice that
+  /// needs it), and a corrupt dict left by an older version is refetched
+  /// instead of trusted.
+  Future<void> _installEspeakFiles(VoicePack pack,
+      {InstallCancel? cancel}) async {
     for (final entry in pack.espeakFiles.entries) {
+      if (cancel?.isCancelled == true) throw const InstallCancelledError();
       final target = File(p.join(_sharedEspeak.path, entry.key));
-      if (await target.exists()) continue;
+      if (await target.exists()) {
+        if (await target.length() > 0) continue;
+        await target.delete(); // left over from an older broken version
+      }
       await _sharedEspeak.create(recursive: true);
       final partial = File('${target.path}.part');
-      await _download(Uri.parse(entry.value), partial, (_) {});
+      await _download(Uri.parse(entry.value), partial, (_) {}, cancel: cancel);
+      if (await partial.length() == 0) {
+        await partial.delete();
+        throw StateError(
+            'Pronunciation data is corrupt (${entry.key}); try again to re-download it.');
+      }
       await partial.rename(target.path);
     }
   }
@@ -217,6 +384,14 @@ class VoiceStore {
     if (await dir.exists()) await dir.delete(recursive: true);
   }
 
+  /// Deletes the shared pronunciation data (only call when no installed
+  /// voice needs it any more — see VoiceService.remove).
+  Future<void> pruneSharedEspeak() async {
+    if (await _sharedEspeak.exists()) {
+      await _sharedEspeak.delete(recursive: true);
+    }
+  }
+
   /// Whether [d] holds espeak data (archives unpack it into a subfolder).
   Future<bool> _hasEspeak(Directory d) async {
     if (!await d.exists()) return false;
@@ -226,29 +401,42 @@ class VoiceStore {
   }
 
   /// Files are fetched one by one; each resumes if a previous try was cut off.
-  Future<void> _installFiles(
-      VoicePack pack, Directory dir, InstallProgress onProgress) async {
+  /// A present file is only trusted when its size matches the install
+  /// manifest (or the server's declared length for legacy installs);
+  /// anything else is deleted and fetched again, so a truncated earlier
+  /// download can never pass as complete.
+  Future<void> _installFiles(VoicePack pack, Directory dir,
+      InstallProgress onProgress,
+      {InstallCancel? cancel}) async {
     final total = pack.sizeMb * 1024 * 1024;
     var done = 0;
+    final expected = await _manifestSizes(pack);
     for (final (name, url) in pack.downloads) {
+      if (cancel?.isCancelled == true) throw const InstallCancelledError();
       final target = File(p.join(dir.path, name));
       if (await target.exists()) {
-        done += await target.length();
-        continue;
+        final want = expected[name] ?? await _remoteLength(url);
+        if (want == null || await target.length() == want) {
+          done += await target.length();
+          continue;
+        }
+        await target.delete(); // wrong size: refetch cleanly below.
       }
       final partial = File('${target.path}.part');
       final start = done;
       await _download(url, partial, (bytes) {
         onProgress(InstallStage.downloading,
             total == 0 ? 0 : ((start + bytes) / total).clamp(0, 1).toDouble());
-      });
+      }, cancel: cancel);
       await partial.rename(target.path);
       done += await target.length();
     }
   }
 
   Future<void> _installArchive(
-      VoicePack pack, Directory dir, InstallProgress onProgress) async {
+      VoicePack pack, Directory dir, InstallProgress onProgress,
+      {InstallCancel? cancel}) async {
+    if (cancel?.isCancelled == true) throw const InstallCancelledError();
     // Keep the archive until it unpacks cleanly, so a failed unpack or a
     // dropped connection never costs a second download.
     final archive = File(p.join(root.path, '${pack.id}.tar.bz2'));
@@ -263,10 +451,11 @@ class VoiceStore {
       await _download(pack.archiveUrl!, partial, (bytes) {
         onProgress(InstallStage.downloading,
             total == 0 ? 0 : (bytes / total).clamp(0, 1).toDouble());
-      });
+      }, cancel: cancel);
       await partial.rename(archive.path);
     }
 
+    if (cancel?.isCancelled == true) throw const InstallCancelledError();
     onProgress(InstallStage.extracting, 0);
     try {
       // bz2 decoding is pure Dart and slow; keep it off the UI isolate. The
@@ -358,15 +547,23 @@ class VoiceStore {
   }
 
   /// Downloads into [target], resuming from whatever is already there.
-  /// [onBytes] gets the total bytes in [target] so far.
-  Future<void> _download(
-      Uri url, File target, void Function(int bytes) onBytes) async {
+  /// [onBytes] gets the total bytes in [target] so far. Throws
+  /// [TimeoutException] when the server cannot be reached or stalls, and
+  /// [StateError] when the body is cut short (the partial file is kept so
+  /// the next attempt resumes). Throws [InstallCancelledError] promptly
+  /// when [cancel] fires.
+  Future<void> _download(Uri url, File target, void Function(int bytes) onBytes,
+      {InstallCancel? cancel}) async {
     final have = await target.exists() ? await target.length() : 0;
     final client = http.Client();
     try {
       final request = http.Request('GET', url);
       if (have > 0) request.headers['Range'] = 'bytes=$have-';
-      final response = await client.send(request);
+      final response = await client.send(request).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw TimeoutException(
+            'Could not reach the download server.', const Duration(seconds: 15)),
+      );
 
       // 416: we asked for bytes past the end, so the file is already whole.
       if (response.statusCode == 416 && have > 0) {
@@ -382,13 +579,39 @@ class VoiceStore {
       final sink = target.openWrite(
           mode: resuming ? FileMode.append : FileMode.write);
       try {
-        await for (final chunk in response.stream) {
+        await for (final chunk in response.stream.timeout(
+          const Duration(seconds: 60),
+          onTimeout: (EventSink<List<int>> sink) {
+            sink.addError(TimeoutException(
+                'The download stalled — try again to resume.',
+                const Duration(seconds: 60)));
+            sink.close();
+          },
+        )) {
+          if (cancel?.isCancelled == true) {
+            throw const InstallCancelledError();
+          }
           sink.add(chunk);
           received += chunk.length;
           onBytes(received);
         }
+      } on http.ClientException catch (e) {
+        // A cut connection reads as a transport error: say so plainly and
+        // keep the partial file so the next attempt resumes.
+        throw StateError(
+            'Voice download was cut off (${e.message}). Try again to resume.');
       } finally {
         await sink.close();
+      }
+      // A body cut short (CDN dropped the connection) must never pass as
+      // complete: keep the partial file and fail loudly so the next
+      // attempt resumes instead of installing a truncated model.
+      final total = response.contentLength;
+      final expected = (resuming ? have : 0) + (total ?? 0);
+      if (total != null && total >= 0 && received != expected) {
+        throw StateError(
+            'Voice download was cut off ($received of $expected bytes). '
+            'Try again to resume.');
       }
     } finally {
       client.close();

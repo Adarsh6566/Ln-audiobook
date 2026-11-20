@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive.dart';
+import 'package:audiobook/services/settings.dart';
+import 'package:audiobook/services/voice_service.dart';
 import 'package:audiobook/tts/custom_voice.dart';
 import 'package:audiobook/tts/voice_pack.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +17,13 @@ class _FakeServer {
   late final HttpServer server;
   int bodyBytesServed = 0;
   final rangeHeaders = <String?>[];
+
+  /// Truncate the next response for [name] to N bytes while still
+  /// advertising the full length (simulates a cut connection). One-shot.
+  final truncateOnce = <String, int>{};
+
+  /// Drip-feed [name] in small chunks (simulates a slow connection).
+  final slow = <String>{};
 
   _FakeServer(this.files);
 
@@ -43,11 +53,43 @@ class _FakeServer {
         res.headers.set('content-range',
             'bytes $start-${bytes.length - 1}/${bytes.length}');
       }
+      var body = bytes.sublist(start);
+      final cap = truncateOnce.remove(req.uri.pathSegments.last);
+      final truncated = cap != null && body.length > cap;
+      if (truncated) body = body.sublist(0, cap!);
+      // Always declare the real length: a short body is then observably
+      // wrong however the connection ends.
       res.contentLength = bytes.length - start;
-      final body = bytes.sublist(start);
-      bodyBytesServed += body.length;
-      res.add(body);
-      await res.close();
+      if (req.method != 'HEAD') bodyBytesServed += body.length;
+      try {
+        if (req.method == 'HEAD') {
+          await res.close();
+          return;
+        }
+        if (truncated) {
+          // Simulate a cut connection: flush what arrived, then close
+          // (which fails here exactly as a CDN cut does server-side).
+          // The client must see bytes followed by an error.
+          res.add(body);
+          await res.flush();
+          await Future.delayed(const Duration(milliseconds: 100));
+        } else if (slow.contains(req.uri.pathSegments.last)) {
+          var offset = 0;
+          while (offset < body.length) {
+            final end =
+                offset + 512 > body.length ? body.length : offset + 512;
+            res.add(body.sublist(offset, end));
+            offset = end;
+            await Future.delayed(const Duration(milliseconds: 50));
+          }
+        } else {
+          res.add(body);
+        }
+        await res.close();
+      } catch (_) {
+        // Client went away (cancelled download) or the body was short
+        // (truncated download): a real cut connection looks like this.
+      }
     });
   }
 
@@ -199,6 +241,121 @@ void main() {
       expect(server.rangeHeaders, contains('bytes=2000-'));
       expect(File(p.join(dir.path, 'en_GB-test.onnx')).lengthSync(), 5000);
     });
+
+    test('a truncated download fails loudly and resumes on retry', () async {
+      // The fake server buffers like the real one in the common case:
+      // nothing is delivered until the response completes, so a cut
+      // connection surfaces as an error and the assertions below only
+      // cover control flow, not partial byte counts.
+      final store = VoiceStore.at(root, installEspeak: (dir) async {
+        await File(p.join(dir.path, 'phontab')).create(recursive: true);
+      });
+      final local = _LocalPack(piperPack(), server);
+      server.truncateOnce['en_GB-test.onnx'] = 1000;
+      await expectLater(
+          store.install(local, (_, _) {}), throwsA(isA<StateError>()));
+      expect(await store.isInstalled(local), isFalse);
+
+      // Retrying re-downloads from scratch and completes.
+      await store.install(local, (_, _) {});
+      expect(await store.isInstalled(local), isTrue);
+      final done = File(p.join(root.path, local.id, 'en_GB-test.onnx'));
+      expect(await done.length(), 5000);
+    });
+
+    test('a corrupt file is refetched instead of trusted', () async {
+      final store = VoiceStore.at(root, installEspeak: (dir) async {
+        await File(p.join(dir.path, 'phontab')).create(recursive: true);
+      });
+      final local = _LocalPack(piperPack(), server);
+      await store.install(local, (_, _) {});
+      final before = server.bodyBytesServed;
+      final onnx = File(p.join(root.path, local.id, 'en_GB-test.onnx'));
+      await onnx.writeAsBytes(List.filled(100, 9)); // truncated/corrupt
+      expect(await store.verify(local), isFalse);
+      await store.install(local, (_, _) {});
+      // Only the corrupt file was fetched again (5000), not tokens (100).
+      expect(server.bodyBytesServed - before, 5000);
+      expect(await store.verify(local), isTrue);
+    });
+
+    test('a cancelled download reports nothing and leaves no marker',
+        () async {
+      server.slow.add('en_GB-test.onnx');
+      final store = VoiceStore.at(root, installEspeak: (dir) async {
+        await File(p.join(dir.path, 'phontab')).create(recursive: true);
+      });
+      final local = _LocalPack(piperPack(), server);
+      final cancel = InstallCancel();
+      final done = store.install(local, (_, _) {}, cancel: cancel);
+      // Cancel lands mid-download (the server drips for ~500 ms); the
+      // in-flight install aborts on its next chunk check.
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      cancel.cancel();
+      await expectLater(done, throwsA(isA<InstallCancelledError>()));
+      expect(await store.isInstalled(local), isFalse);
+    });
+
+    test('a pre-cancelled install does nothing', () async {
+      final store = VoiceStore.at(root);
+      final local = _LocalPack(piperPack(), server);
+      final cancel = InstallCancel()..cancel();
+      await expectLater(store.install(local, (_, _) {}, cancel: cancel),
+          throwsA(isA<InstallCancelledError>()));
+      expect(await store.isInstalled(local), isFalse);
+    });
+
+    test('legacy timestamp markers are adopted when valid', () async {
+      final store = VoiceStore.at(root, installEspeak: (dir) async {
+        await File(p.join(dir.path, 'phontab')).create(recursive: true);
+      });
+      final local = _LocalPack(piperPack(), server);
+      await store.install(local, (_, _) {});
+      // Pretend this came from an older version: content-free marker.
+      await File(p.join(root.path, local.id, '.installed'))
+          .writeAsString('2024-01-01T00:00:00.000');
+      expect(await store.verify(local), isTrue);
+      // ...adopted as a real manifest with sizes.
+      final marker = jsonDecode(await File(
+              p.join(root.path, local.id, '.installed'))
+          .readAsString()) as Map;
+      expect(marker['v'], 1);
+      expect((marker['files'] as Map)['en_GB-test.onnx'], 5000);
+    });
+
+    test('a legacy marker with missing files is dropped', () async {
+      final store = VoiceStore.at(root, installEspeak: (dir) async {
+        await File(p.join(dir.path, 'phontab')).create(recursive: true);
+      });
+      final local = _LocalPack(piperPack(), server);
+      await store.install(local, (_, _) {});
+      await File(p.join(root.path, local.id, 'en_GB-test.onnx')).delete();
+      await File(p.join(root.path, local.id, '.installed'))
+          .writeAsString('2024-01-01T00:00:00.000');
+      expect(await store.verify(local), isFalse);
+      expect(
+          await File(p.join(root.path, local.id, '.installed')).exists(),
+          isFalse);
+    });
+
+    test('an empty pronunciation dict fails loudly instead of installing',
+        () async {
+      server.files['te_dict'] = [];
+      final pack = VoicePack(
+          id: 'te-test',
+          model: VoiceModel.piper,
+          sizeMb: 1,
+          hfRepo: 'unused',
+          files: const ['en_GB-test.onnx'],
+          espeakFiles: {'te_dict': server.url('te_dict').toString()});
+      final store = VoiceStore.at(root, installEspeak: (dir) async {
+        await File(p.join(dir.path, 'phontab')).create(recursive: true);
+      });
+      final local = _LocalPack(pack, server);
+      await expectLater(store.install(local, (_, _) {}),
+          throwsA(isA<StateError>()));
+      expect(await store.isInstalled(local), isFalse);
+    });
   });
 
   group('voices from a Hugging Face link', () {
@@ -240,6 +397,58 @@ void main() {
       expect((back.id, back.name, back.speakerId, back.pack.model),
           (v.id, v.name, 2, VoiceModel.kitten));
       expect(back.pack.files, v.pack.files);
+    });
+  });
+
+  group('service-level install control', () {
+    Voice _svcVoice(VoicePack pack) => Voice(
+        id: '${pack.id}#0', name: 'v', description: '', pack: pack);
+
+    VoicePack _svcPack() => VoicePack(
+        id: 'vits-piper-test',
+        model: VoiceModel.piper,
+        sizeMb: 1,
+        hfRepo: 'unused',
+        files: const ['en_GB-test.onnx', 'tokens.txt']);
+
+    Future<VoiceService> _service(VoiceStore store) async =>
+        VoiceService(store, await Settings.load(root));
+
+    test('cancelling reports nothing and keeps the partial file', () async {
+      server.slow.add('en_GB-test.onnx');
+      final store = VoiceStore.at(root, installEspeak: (dir) async {
+        await File(p.join(dir.path, 'phontab')).create(recursive: true);
+      });
+      final local = _LocalPack(_svcPack(), server);
+      final service = await _service(store);
+      final done = service.install(_svcVoice(local));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      service.cancelInstall(local);
+      await done; // completes silently: no throw, no error state
+      expect(service.installing, isEmpty);
+      expect(service.error, isNull);
+      expect(await store.isInstalled(local), isFalse);
+      final partial =
+          File(p.join(root.path, local.id, 'en_GB-test.onnx.part'));
+      expect(await partial.exists(), isTrue);
+    });
+
+    test('removing mid-install leaves no error and no marker', () async {
+      server.slow.add('en_GB-test.onnx');
+      final store = VoiceStore.at(root, installEspeak: (dir) async {
+        await File(p.join(dir.path, 'phontab')).create(recursive: true);
+      });
+      final local = _LocalPack(_svcPack(), server);
+      final service = await _service(store);
+      final v = _svcVoice(local);
+      final done = service.install(v);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await service.remove(v);
+      await done; // must not throw or set an error
+      expect(service.error, isNull);
+      expect(await store.isInstalled(local), isFalse);
+      expect(
+          Directory(p.join(root.path, local.id)).existsSync(), isFalse);
     });
   });
 }

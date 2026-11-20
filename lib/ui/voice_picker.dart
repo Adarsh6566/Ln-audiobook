@@ -36,6 +36,7 @@ class VoicePicker extends StatelessWidget {
               progress: s.voice.installing[v.pack.id],
               onSelect: () => _select(context, v),
               onDownload: () => s.voice.install(v),
+              onCancel: () => s.voice.cancelInstall(v.pack),
               onRemove: () async {
                 await s.voice.remove(v);
                 if (s.settings.customVoices.any((c) => c.id == v.id)) {
@@ -129,6 +130,7 @@ class _VoiceTile extends StatelessWidget {
   final double? progress;
   final VoidCallback onSelect;
   final VoidCallback onDownload;
+  final VoidCallback onCancel;
   final VoidCallback onRemove;
 
   const _VoiceTile({
@@ -138,6 +140,7 @@ class _VoiceTile extends StatelessWidget {
     required this.progress,
     required this.onSelect,
     required this.onDownload,
+    required this.onCancel,
     required this.onRemove,
   });
 
@@ -145,10 +148,20 @@ class _VoiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget action;
     if (progress != null) {
-      action = SizedBox(
-          width: 28,
-          height: 28,
-          child: CircularProgressIndicator(value: progress, strokeWidth: 3));
+      action = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(value: progress, strokeWidth: 3)),
+          IconButton(
+            tooltip: 'Cancel download (keeps the partial file for resume)',
+            icon: const Icon(Icons.close),
+            onPressed: onCancel,
+          ),
+        ],
+      );
     } else if (!installed) {
       action = IconButton(
           tooltip: 'Download (${voice.pack.sizeMb} MB)',

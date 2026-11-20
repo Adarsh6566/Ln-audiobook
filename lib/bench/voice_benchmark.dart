@@ -108,6 +108,16 @@ Future<BenchmarkResult> runBenchmark({
 
   final audio = concat(parts);
   await writeWav(output, audio, rate);
+  // Per-sentence files were only a vehicle for live playback; the merged
+  // file above is the keepsake. Never leave the temps behind in tmp/.
+  for (var i = 1; i <= timings.length; i++) {
+    final part = File('${output.path}.$i.wav');
+    try {
+      if (await part.exists()) await part.delete();
+    } catch (_) {
+      // Best effort: a leftover temp WAV is harmless.
+    }
+  }
   final result = BenchmarkResult(
     wav: output,
     sentences: timings,
