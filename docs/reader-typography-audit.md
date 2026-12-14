@@ -21,3 +21,21 @@ Taken from `main` at 0.6.0+15. Nothing here was rebuilt; the work extends it.
 - Typography is display-only: sentence splitting, utterances, highlight offsets and cached audio are untouched, so `Library.audioFormat` is not bumped.
 - Old `settings.json` loads: all new keys are optional with defaults (`readerMargin` falls back to `wideMargins`).
 - One `AudioPlayer`; no change to playback, notification or background code.
+
+## What was built
+**Item 6 (fonts and typography)**
+- `lib/reader/font_validation.dart`: pure check of the bytes (magic, table directory in bounds, required tables, `head` magic, 16 MB cap); `.woff` and `.ttc` get their own message.
+- `lib/reader/custom_fonts.dart`: `CustomFontStore` copies the file to `<support>/fonts/<id>.ttf|otf`, keeps `fonts/index.json`, registers each font with `FontLoader` under the unique family `custom_<id>`, loads lazily after a restart, and marks a font "broken" instead of crashing when the engine refuses it. Flutter cannot unload a family, so a deleted font disappears from the list at once and from memory at the next start.
+- Selection is `Settings.readerFont = 'custom:<id>'` (an existing string key). If the font is deleted, broken or still loading, the default face is drawn.
+- `lib/ui/reader_typography.dart` turns settings into one display value; `readingFallback` (Telugu serif/sans, Literata, symbol fonts) is the glyph fallback chain for every face.
+- New optional keys: `readerMargin` (0-3, derived from `wideMargins` when absent), `paragraphSpacing` (0.5-2.0), `textAlign` (`start`/`justify`).
+- `FontManagerSheet` (list, preview, select, rename, delete, add) and the regrouped `TextSettingsSheet`.
+
+**Item 7 (reader interface)**
+- `lib/ui/widgets/chapter_view.dart` owns the chapter text, auto-scroll and "Back to current" (testable with a fake speaker); `lib/ui/follow_policy.dart` decides when a scroll is needed.
+- `ReaderScreen` keeps controller wiring, top bar, focus mode, transport and chapter list.
+
+## Not covered
+- Phone-only: file picker and font rendering on Android, immersive system bars, touch feel. Awaiting device verification.
+- Windows run: see the changelog entry for what was compiled or run.
+- `Library.audioFormat` is deliberately unchanged: nothing here alters text-to-utterance splitting.

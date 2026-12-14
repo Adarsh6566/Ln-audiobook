@@ -23,25 +23,25 @@ class FontManagerSheet extends StatefulWidget {
   final Settings? settings;
   final CustomFontStore? fonts;
 
-  const FontManagerSheet(
-      {super.key, this.pickFile, this.settings, this.fonts});
+  const FontManagerSheet({super.key, this.pickFile, this.settings, this.fonts});
 
-  static Future<void> show(BuildContext context,
-          {Settings? settings, CustomFontStore? fonts}) =>
-      showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => FontManagerSheet(settings: settings, fonts: fonts),
-      );
+  static Future<void> show(
+    BuildContext context, {
+    Settings? settings,
+    CustomFontStore? fonts,
+  }) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => FontManagerSheet(settings: settings, fonts: fonts),
+  );
 
   @override
   State<FontManagerSheet> createState() => _FontManagerSheetState();
 }
 
 class _FontManagerSheetState extends State<FontManagerSheet> {
-  Settings get _settings =>
-      widget.settings ?? AppServices.instance.settings;
+  Settings get _settings => widget.settings ?? AppServices.instance.settings;
   CustomFontStore get _fonts => widget.fonts ?? AppServices.instance.fonts;
   bool _busy = false;
 
@@ -49,7 +49,9 @@ class _FontManagerSheetState extends State<FontManagerSheet> {
     final custom = widget.pickFile;
     if (custom != null) return custom();
     final picked = await FilePicker.pickFile(
-        type: FileType.custom, allowedExtensions: const ['ttf', 'otf']);
+      type: FileType.custom,
+      allowedExtensions: const ['ttf', 'otf'],
+    );
     if (picked == null) return null;
     return (name: picked.name, bytes: await picked.readAsBytes());
   }
@@ -74,8 +76,7 @@ class _FontManagerSheetState extends State<FontManagerSheet> {
 
   void _say(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _rename(CustomFont f) async {
@@ -85,16 +86,20 @@ class _FontManagerSheetState extends State<FontManagerSheet> {
       builder: (c) => AlertDialog(
         title: const Text('Rename font'),
         content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLength: 60,
-            decoration: const InputDecoration(labelText: 'Name')),
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: 'Name'),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(c, controller.text),
-              child: const Text('Save')),
+            onPressed: () => Navigator.pop(c, controller.text),
+            child: const Text('Save'),
+          ),
         ],
       ),
     );
@@ -108,15 +113,19 @@ class _FontManagerSheetState extends State<FontManagerSheet> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('Delete "${f.name}"?'),
-        content: const Text('The font file is removed from this app. '
-            'Your original file is not touched.'),
+        content: const Text(
+          'The font file is removed from this app. '
+          'Your original file is not touched.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Delete')),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Delete'),
+          ),
         ],
       ),
     );
@@ -147,33 +156,43 @@ class _FontManagerSheetState extends State<FontManagerSheet> {
               children: [
                 Text('Fonts', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 4),
-                Text('Used for the chapter text only. Telugu and symbols fall '
-                    'back to the built-in fonts, so they never show as boxes.',
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                Text(
+                  'Used for the chapter text only. Telugu and symbols fall '
+                  'back to the built-in fonts, so they never show as boxes.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 RadioGroup<String>(
                   groupValue: current,
                   onChanged: (v) {
                     if (v != null) _settings.update(readerFont: v);
                   },
-                  child: Column(children: [
-                    for (final o in readerFontOptions)
-                      RadioListTile<String>(
-                        contentPadding: EdgeInsets.zero,
-                        value: o.id,
-                        title: Text(o.name),
-                        subtitle: Text(_previewText,
+                  child: Column(
+                    children: [
+                      for (final o in readerFontOptions)
+                        RadioListTile<String>(
+                          contentPadding: EdgeInsets.zero,
+                          value: o.id,
+                          title: Text(o.name),
+                          subtitle: Text(
+                            _previewText,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: reading(theme.textTheme.bodyMedium,
-                                family: o.family, size: 15)),
-                        secondary: o.id == readerFontOptions.first.id
-                            ? const Chip(label: Text('Default'))
-                            : null,
-                      ),
-                    for (final f in _fonts.fonts) _customTile(theme, f),
-                  ]),
+                            style: reading(
+                              theme.textTheme.bodyMedium,
+                              family: o.family,
+                              size: 15,
+                            ),
+                          ),
+                          secondary: o.id == readerFontOptions.first.id
+                              ? const Chip(label: Text('Default'))
+                              : null,
+                        ),
+                      for (final f in _fonts.fonts) _customTile(theme, f),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 FilledButton.tonalIcon(
@@ -200,13 +219,18 @@ class _FontManagerSheetState extends State<FontManagerSheet> {
       title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: broken
           ? const Text('This font could not be loaded. Delete it.')
-          : Text(_previewText,
+          : Text(
+              _previewText,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ready
-                  ? reading(theme.textTheme.bodyMedium,
-                      family: f.family, size: 15)
-                  : null),
+                  ? reading(
+                      theme.textTheme.bodyMedium,
+                      family: f.family,
+                      size: 15,
+                    )
+                  : null,
+            ),
       secondary: PopupMenuButton<String>(
         tooltip: 'Font options',
         onSelected: (v) => v == 'rename' ? _rename(f) : _delete(f),

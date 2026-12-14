@@ -56,11 +56,18 @@ class JustAudioOut implements AudioOut {
     // What makes playback stop or start, for the playback log. just_audio
     // itself pauses for calls and unplugged headphones and resumes after
     // a call; this only records it.
-    player.playingStream.distinct().skip(1).listen(
-        (playing) => log(playing ? 'Player: playing' : 'Player: paused'));
-    player.playbackEventStream.listen((_) {}, onError: (Object e) {
-      log('Player error: $e');
-    });
+    player.playingStream
+        .distinct()
+        .skip(1)
+        .listen(
+          (playing) => log(playing ? 'Player: playing' : 'Player: paused'),
+        );
+    player.playbackEventStream.listen(
+      (_) {},
+      onError: (Object e) {
+        log('Player error: $e');
+      },
+    );
     if (!Platform.isAndroid) return; // no audio focus on Windows
     AudioSession.instance.then((session) {
       session.interruptionEventStream.listen((e) {
@@ -78,8 +85,9 @@ class JustAudioOut implements AudioOut {
           log('Audio focus back (${e.type.name})');
         }
       });
-      session.becomingNoisyEventStream
-          .listen((_) => log('Headphones disconnected: paused'));
+      session.becomingNoisyEventStream.listen(
+        (_) => log('Headphones disconnected: paused'),
+      );
     });
   }
 
@@ -87,14 +95,17 @@ class JustAudioOut implements AudioOut {
 
   bool _interrupted = false;
 
-  AudioSource _source(AudioItem item) => AudioSource.file(item.path,
-      tag: MediaItem(
-          id: item.id,
-          title: item.title,
-          album: item.album,
-          // audio_service handles file:// artUris (loads via toFilePath),
-          // so a saved cover PNG shows on the lock screen / notification.
-          artUri: coverArt?.call()));
+  AudioSource _source(AudioItem item) => AudioSource.file(
+    item.path,
+    tag: MediaItem(
+      id: item.id,
+      title: item.title,
+      album: item.album,
+      // audio_service handles file:// artUris (loads via toFilePath),
+      // so a saved cover PNG shows on the lock screen / notification.
+      artUri: coverArt?.call(),
+    ),
+  );
 
   @override
   Stream<int?> get currentIndexStream => player.currentIndexStream;
@@ -108,8 +119,7 @@ class JustAudioOut implements AudioOut {
       .map((_) {});
 
   @override
-  bool get isCompleted =>
-      player.processingState == ProcessingState.completed;
+  bool get isCompleted => player.processingState == ProcessingState.completed;
 
   @override
   bool get playing => player.playing;
@@ -136,7 +146,10 @@ class JustAudioOut implements AudioOut {
     if (player.processingState == ProcessingState.completed) {
       await player.processingStateStream
           .firstWhere((s) => s != ProcessingState.completed)
-          .timeout(const Duration(seconds: 2), onTimeout: () => player.processingState);
+          .timeout(
+            const Duration(seconds: 2),
+            onTimeout: () => player.processingState,
+          );
     }
     player.play();
   }

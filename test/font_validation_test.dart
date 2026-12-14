@@ -27,16 +27,24 @@ void main() {
   group('validateFontBytes rejects without throwing anything else', () {
     void rejects(Uint8List bytes, [Object? message]) {
       expect(
-          () => validateFontBytes(bytes),
-          throwsA(isA<FontImportError>().having(
-              (e) => e.message, 'message', message ?? isNotEmpty)));
+        () => validateFontBytes(bytes),
+        throwsA(
+          isA<FontImportError>().having(
+            (e) => e.message,
+            'message',
+            message ?? isNotEmpty,
+          ),
+        ),
+      );
     }
 
     test('empty, tiny and random files', () {
       rejects(Uint8List(0), contains('empty'));
       rejects(Uint8List.fromList([1, 2, 3]), contains('not a font'));
-      rejects(Uint8List.fromList(List.generate(500, (i) => (i * 37) & 0xFF)),
-          contains('TrueType or OpenType'));
+      rejects(
+        Uint8List.fromList(List.generate(500, (i) => (i * 37) & 0xFF)),
+        contains('TrueType or OpenType'),
+      );
     });
 
     test('a text file renamed to .ttf', () {
@@ -48,10 +56,14 @@ void main() {
     });
 
     test('web fonts and collections get a clear message', () {
-      rejects(Uint8List.fromList([0x77, 0x4F, 0x46, 0x46, 0, 0, 0, 0, 0, 0, 0, 0]),
-          contains('woff'));
-      rejects(Uint8List.fromList([0x74, 0x74, 0x63, 0x66, 0, 0, 0, 0, 0, 0, 0, 0]),
-          contains('collections'));
+      rejects(
+        Uint8List.fromList([0x77, 0x4F, 0x46, 0x46, 0, 0, 0, 0, 0, 0, 0, 0]),
+        contains('woff'),
+      );
+      rejects(
+        Uint8List.fromList([0x74, 0x74, 0x63, 0x66, 0, 0, 0, 0, 0, 0, 0, 0]),
+        contains('collections'),
+      );
     });
 
     test('truncated at every length never crashes', () {
@@ -68,7 +80,10 @@ void main() {
     test('missing required tables', () {
       rejects(fakeFont(drop: const ['glyf']), contains('incomplete'));
       rejects(fakeFont(drop: const ['cmap']), contains('incomplete'));
-      rejects(fakeFont(cff: true, drop: const ['CFF ']), contains('incomplete'));
+      rejects(
+        fakeFont(cff: true, drop: const ['CFF ']),
+        contains('incomplete'),
+      );
     });
 
     test('a bad head table', () {

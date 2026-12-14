@@ -10,7 +10,9 @@ Uint8List fakeFont({
   int headMagic = 0x5F0F3CF5,
 }) {
   final name = BytesBuilder();
-  final utf16 = [for (final u in family.codeUnits) ...[u >> 8, u & 0xFF]];
+  final utf16 = [
+    for (final u in family.codeUnits) ...[u >> 8, u & 0xFF],
+  ];
   // name table: format 0, count 1, stringOffset 18, one record (nameID 1).
   final nameBytes = ByteData(18);
   nameBytes.setUint16(2, 1);
@@ -30,7 +32,9 @@ Uint8List fakeFont({
     'cmap': Uint8List(16),
     'maxp': Uint8List(6),
     'name': name.toBytes(),
-    if (cff) 'CFF ': Uint8List(8) else ...{
+    if (cff)
+      'CFF ': Uint8List(8)
+    else ...{
       'glyf': Uint8List(8),
       'loca': Uint8List(4),
     },

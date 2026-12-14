@@ -20,12 +20,12 @@ class TextSettingsSheet extends StatelessWidget {
   const TextSettingsSheet({super.key, this.settings, this.fonts});
 
   static Future<void> show(BuildContext context) => showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        constraints: const BoxConstraints(maxWidth: 640),
-        builder: (_) => const TextSettingsSheet(),
-      );
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 640),
+    builder: (_) => const TextSettingsSheet(),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -42,12 +42,17 @@ class TextSettingsSheet extends StatelessWidget {
         final font = id.isNotEmpty
             ? fontStore.byId(id)?.name ?? 'Default'
             : readerFontOptions
-                .firstWhere((o) => o.id == settings.readerFont,
-                    orElse: () => readerFontOptions.first)
-                .name;
-        TextStyle body(double size) => reading(theme.textTheme.bodyLarge,
-                family: typo.family, size: size, height: 1.55 * typo.lineSpacing)
-            .copyWith(color: palette.text);
+                  .firstWhere(
+                    (o) => o.id == settings.readerFont,
+                    orElse: () => readerFontOptions.first,
+                  )
+                  .name;
+        TextStyle body(double size) => reading(
+          theme.textTheme.bodyLarge,
+          family: typo.family,
+          size: size,
+          height: 1.55 * typo.lineSpacing,
+        ).copyWith(color: palette.text);
         return SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -61,19 +66,24 @@ class TextSettingsSheet extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: palette.background,
                     borderRadius: BorderRadius.circular(AppRadius.card),
-                    border:
-                        Border.all(color: theme.colorScheme.outlineVariant),
+                    border: Border.all(color: theme.colorScheme.outlineVariant),
                   ),
                   child: Text.rich(
                     textAlign: typo.align,
-                    TextSpan(children: [
-                      TextSpan(
-                          text: 'Chapter One\n', style: body(typo.size + 6)),
-                      TextSpan(
-                          text: 'The door gave way with a crack like thunder. '
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: 'Chapter One\n',
+                          style: body(typo.size + 6),
+                        ),
+                        TextSpan(
+                          text:
+                              'The door gave way with a crack like thunder. '
                               'వేమన పద్యం చదవడం సులభం.',
-                          style: body(typo.size)),
-                    ]),
+                          style: body(typo.size),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const _Group('Font'),
@@ -82,61 +92,75 @@ class TextSettingsSheet extends StatelessWidget {
                   title: Text(font),
                   subtitle: const Text('Choose, add or remove fonts'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => FontManagerSheet.show(context,
-                      settings: settings, fonts: fontStore),
+                  onTap: () => FontManagerSheet.show(
+                    context,
+                    settings: settings,
+                    fonts: fontStore,
+                  ),
                 ),
                 const _Group('Size and spacing'),
                 _SliderRow(
-                    label: 'Size',
-                    min: 14,
-                    max: 30,
-                    divisions: 16,
-                    value: settings.textSize,
-                    text: settings.textSize.round().toString(),
-                    onChanged: (v) => settings.update(textSize: v)),
+                  label: 'Size',
+                  min: 14,
+                  max: 30,
+                  divisions: 16,
+                  value: settings.textSize,
+                  text: settings.textSize.round().toString(),
+                  onChanged: (v) => settings.update(textSize: v),
+                ),
                 _SliderRow(
-                    label: 'Lines',
-                    min: 0.8,
-                    max: 1.4,
-                    divisions: 6,
-                    value: settings.lineSpacing,
-                    text: settings.lineSpacing.toStringAsFixed(1),
-                    onChanged: (v) => settings.update(lineSpacing: v)),
+                  label: 'Lines',
+                  min: 0.8,
+                  max: 1.4,
+                  divisions: 6,
+                  value: settings.lineSpacing,
+                  text: settings.lineSpacing.toStringAsFixed(1),
+                  onChanged: (v) => settings.update(lineSpacing: v),
+                ),
                 _SliderRow(
-                    label: 'Paragraphs',
-                    min: 0.5,
-                    max: 2.0,
-                    divisions: 6,
-                    value: settings.paragraphSpacing,
-                    text: '${settings.paragraphSpacing.toStringAsFixed(2)}×',
-                    onChanged: (v) => settings.update(paragraphSpacing: v)),
+                  label: 'Paragraphs',
+                  min: 0.5,
+                  max: 2.0,
+                  divisions: 6,
+                  value: settings.paragraphSpacing,
+                  text: '${settings.paragraphSpacing.toStringAsFixed(2)}×',
+                  onChanged: (v) => settings.update(paragraphSpacing: v),
+                ),
                 const _Group('Layout'),
                 SegmentedButton<int>(
                   showSelectedIcon: false,
                   segments: [
                     for (var i = 0; i < readerMarginNames.length; i++)
-                      ButtonSegment(value: i, label: Text(readerMarginNames[i])),
+                      ButtonSegment(
+                        value: i,
+                        label: Text(readerMarginNames[i]),
+                      ),
                   ],
                   selected: {settings.readerMargin},
                   onSelectionChanged: (v) =>
                       settings.update(readerMargin: v.first),
                 ),
                 const SizedBox(height: 4),
-                Text('Margins and reading width',
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                Text(
+                  'Margins and reading width',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
                   showSelectedIcon: false,
                   segments: const [
                     ButtonSegment(
-                        value: 'start',
-                        icon: Icon(Icons.format_align_left),
-                        label: Text('Left')),
+                      value: 'start',
+                      icon: Icon(Icons.format_align_left),
+                      label: Text('Left'),
+                    ),
                     ButtonSegment(
-                        value: 'justify',
-                        icon: Icon(Icons.format_align_justify),
-                        label: Text('Justified')),
+                      value: 'justify',
+                      icon: Icon(Icons.format_align_justify),
+                      label: Text('Justified'),
+                    ),
                   ],
                   selected: {settings.textAlign},
                   onSelectionChanged: (v) =>
@@ -155,8 +179,9 @@ class TextSettingsSheet extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: p.background,
                             shape: BoxShape.circle,
-                            border:
-                                Border.all(color: theme.colorScheme.outline),
+                            border: Border.all(
+                              color: theme.colorScheme.outline,
+                            ),
                           ),
                         ),
                         label: Text(p.name),
@@ -169,13 +194,14 @@ class TextSettingsSheet extends StatelessWidget {
                 ),
                 const _Group('Highlight'),
                 _SliderRow(
-                    label: 'Strength',
-                    min: 0.5,
-                    max: 1.5,
-                    divisions: 10,
-                    value: settings.highlightStrength,
-                    text: settings.highlightStrength.toStringAsFixed(1),
-                    onChanged: (v) => settings.update(highlightStrength: v)),
+                  label: 'Strength',
+                  min: 0.5,
+                  max: 1.5,
+                  divisions: 10,
+                  value: settings.highlightStrength,
+                  text: settings.highlightStrength.toStringAsFixed(1),
+                  onChanged: (v) => settings.update(highlightStrength: v),
+                ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
@@ -210,11 +236,14 @@ class _Group extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 20, bottom: 4),
-      child: Text(text.toUpperCase(),
-          style: theme.textTheme.labelMedium?.copyWith(
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.onSurfaceVariant)),
+      child: Text(
+        text.toUpperCase(),
+        style: theme.textTheme.labelMedium?.copyWith(
+          letterSpacing: 1.2,
+          fontWeight: FontWeight.w700,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 }
@@ -238,19 +267,21 @@ class _SliderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(children: [
-      SizedBox(width: 88, child: Text(label)),
-      Expanded(
-        child: Slider(
-          min: min,
-          max: max,
-          divisions: divisions,
-          value: value.clamp(min, max),
-          label: text,
-          onChanged: onChanged,
+    return Row(
+      children: [
+        SizedBox(width: 88, child: Text(label)),
+        Expanded(
+          child: Slider(
+            min: min,
+            max: max,
+            divisions: divisions,
+            value: value.clamp(min, max),
+            label: text,
+            onChanged: onChanged,
+          ),
         ),
-      ),
-      SizedBox(width: 44, child: Text(text, textAlign: TextAlign.end)),
-    ]);
+        SizedBox(width: 44, child: Text(text, textAlign: TextAlign.end)),
+      ],
+    );
   }
 }

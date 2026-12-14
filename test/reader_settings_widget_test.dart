@@ -27,10 +27,11 @@ void main() {
 
   Future<void> boot(WidgetTester t) async {
     await t.runAsync(() async {
-      settings =
-          await Settings.load(dir, secure: const FlutterSecureStorage());
-      fonts = await CustomFontStore.open(Directory('${dir.path}/fonts'),
-          register: (_, _) async {});
+      settings = await Settings.load(dir, secure: const FlutterSecureStorage());
+      fonts = await CustomFontStore.open(
+        Directory('${dir.path}/fonts'),
+        register: (_, _) async {},
+      );
     });
   }
 
@@ -38,7 +39,8 @@ void main() {
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 25; i++) {
       await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 15)));
+        () => Future<void>.delayed(const Duration(milliseconds: 15)),
+      );
       await t.pump();
     }
   }
@@ -51,11 +53,18 @@ void main() {
     await t.pump();
   }
 
-  testWidgets('settings panel: groups, alignment, margins and theme',
-      (t) async {
+  testWidgets('settings panel: groups, alignment, margins and theme', (
+    t,
+  ) async {
     await boot(t);
     await show(t, TextSettingsSheet(settings: settings, fonts: fonts));
-    for (final group in ['FONT', 'SIZE AND SPACING', 'LAYOUT', 'THEME', 'HIGHLIGHT']) {
+    for (final group in [
+      'FONT',
+      'SIZE AND SPACING',
+      'LAYOUT',
+      'THEME',
+      'HIGHLIGHT',
+    ]) {
       expect(find.text(group), findsOneWidget);
     }
     expect(find.text('Default'), findsNothing); // font row shows the face name
@@ -69,8 +78,11 @@ void main() {
     await settle(t);
     expect(settings.readerMargin, 3);
 
-    await t.scrollUntilVisible(find.text('Sepia'), 200,
-        scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(
+      find.text('Sepia'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await t.tap(find.text('Sepia'));
     await settle(t);
     expect(settings.readerBackground, 'sepia');
@@ -80,11 +92,20 @@ void main() {
 
   testWidgets('reset to defaults restores typography only', (t) async {
     await boot(t);
-    await t.runAsync(() => settings.update(
-        textSize: 26, paragraphSpacing: 2.0, textAlign: 'justify', speed: 1.5));
+    await t.runAsync(
+      () => settings.update(
+        textSize: 26,
+        paragraphSpacing: 2.0,
+        textAlign: 'justify',
+        speed: 1.5,
+      ),
+    );
     await show(t, TextSettingsSheet(settings: settings, fonts: fonts));
-    await t.scrollUntilVisible(find.text('Reset to defaults'), 200,
-        scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(
+      find.text('Reset to defaults'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await t.tap(find.text('Reset to defaults'));
     await settle(t);
     expect(settings.textSize, 18);
@@ -93,18 +114,21 @@ void main() {
     expect(settings.speed, 1.5);
   });
 
-  testWidgets('font manager: add, select, rename, delete an imported font',
-      (t) async {
+  testWidgets('font manager: add, select, rename, delete an imported font', (
+    t,
+  ) async {
     await boot(t);
     var picks = <({String name, Uint8List bytes})?>[
       (name: 'lora.ttf', bytes: fakeFont(family: 'Lora Test')),
     ];
     await show(
-        t,
-        FontManagerSheet(
-            settings: settings,
-            fonts: fonts,
-            pickFile: () async => picks.removeAt(0)));
+      t,
+      FontManagerSheet(
+        settings: settings,
+        fonts: fonts,
+        pickFile: () async => picks.removeAt(0),
+      ),
+    );
     expect(find.text('Default'), findsOneWidget);
 
     await t.tap(find.text('Add a font (.ttf or .otf)'));
@@ -148,16 +172,21 @@ void main() {
   testWidgets('a corrupt file shows a message and adds nothing', (t) async {
     await boot(t);
     await show(
-        t,
-        FontManagerSheet(
-            settings: settings,
-            fonts: fonts,
-            pickFile: () async =>
-                (name: 'x.ttf', bytes: Uint8List.fromList(List.filled(40, 7)))));
+      t,
+      FontManagerSheet(
+        settings: settings,
+        fonts: fonts,
+        pickFile: () async =>
+            (name: 'x.ttf', bytes: Uint8List.fromList(List.filled(40, 7))),
+      ),
+    );
     await t.tap(find.text('Add a font (.ttf or .otf)'));
     await settle(t);
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('not a TrueType or OpenType font'), findsOneWidget);
+    expect(
+      find.textContaining('not a TrueType or OpenType font'),
+      findsOneWidget,
+    );
     expect(fonts.fonts, isEmpty);
     expect(settings.readerFont, 'literata');
   });
