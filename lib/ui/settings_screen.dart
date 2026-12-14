@@ -7,6 +7,7 @@ import '../services/background_play.dart';
 import 'background_play_card.dart';
 import 'playback_log_screen.dart';
 import 'theme.dart';
+import 'stats_screen.dart';
 import 'trash_screen.dart';
 import 'voice_lab_screen.dart';
 import 'voices_screen.dart';
@@ -364,6 +365,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const _Section('Storage and data', Icons.storage_rounded),
               const Text('Generated audio lives on this phone and rebuilds '
                   'as you listen. Manage it in Voice Lab (see Advanced below).'),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.insights_outlined),
+                title: const Text('Listening statistics'),
+                subtitle: const Text('Time listened and books finished'),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const StatsScreen())),
+              ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.delete_outline),

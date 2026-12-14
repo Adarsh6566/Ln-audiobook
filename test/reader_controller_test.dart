@@ -7,6 +7,7 @@ import 'package:audiobook/library/library.dart';
 import 'package:audiobook/reader/audio_out.dart';
 import 'package:audiobook/reader/chapter_source.dart';
 import 'package:audiobook/reader/reader_controller.dart';
+import 'package:audiobook/services/listening_stats.dart';
 import 'package:audiobook/tts/tts_engine.dart';
 import 'package:audiobook/web/chapter_extractor.dart';
 import 'package:audiobook/web/page_fetcher.dart';
@@ -192,6 +193,7 @@ void main() {
       Library? lib,
       AudioOut? audio,
       String voiceId = 'test-voice',
+      ListeningStats? stats,
       Duration idleRelease = const Duration(minutes: 20),
       List<Duration> retryWaits = const [Duration(milliseconds: 20)]}) {
     events.clear();
@@ -204,6 +206,8 @@ void main() {
       lookahead: Duration(seconds: lookaheadSeconds),
       idleRelease: idleRelease,
       idleCheck: const Duration(milliseconds: 20),
+      statsTick: const Duration(milliseconds: 20),
+      stats: stats,
       log: events.add,
       retryWaits: retryWaits,
     );
@@ -747,6 +751,90 @@ ${withNext ? '<a href="/ch${n + 1}">Next Chapter</a>' : ''}
             'Chapter 1 - Lin Ming',
             '')),
         'Martial World');
+  });
+
+  group('sleep timer', () {
+    test('a timer pauses playback and clears itself', () async {
+      final r = reader(FakeSource(2));
+      await r.open(book);
+      await until(() => r.queued.length == 8, 'all sentences');
+      r.setSleepTimer(const Duration(milliseconds: 80));
+      expect(r.sleepActive, isTrue);
+      expect(r.sleepRemaining, isNotNull);
+      await until(() => !out.playing, 'paused by the timer');
+      expect(r.sleepActive, isFalse);
+      expect(r.sleepRemaining, isNull);
+    });
+
+    test('stop after this chapter pauses when the next chapter starts',
+        () async {
+      final r = reader(FakeSource(2));
+      await r.open(book);
+      await until(() => r.queued.length == 8, 'all sentences');
+      r.sleepAfterChapter();
+      expect(r.sleepAtChapterEnd, isTrue);
+      await out.finishCurrent();
+      await out.finishCurrent();
+      await out.finishCurrent();
+      expect(out.playing, isTrue, reason: 'still inside chapter 0');
+      await out.finishCurrent(); // into chapter 1
+      await until(() => !out.playing, 'paused at the chapter end');
+      expect(r.sleepActive, isFalse);
+      expect(book.chapterIndex, 1);
+    });
+
+    test('cancelling leaves playback alone', () async {
+      final r = reader(FakeSource(1));
+      await r.open(book);
+      await until(() => r.queued.length == 4, 'sentences');
+      r.setSleepTimer(const Duration(milliseconds: 40));
+      r.cancelSleep();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(out.playing, isTrue);
+    });
+  });
+
+  group('listening statistics', () {
+    test('a finished chapter and book are counted once', () async {
+      final stats = ListeningStats.empty();
+      final r = reader(FakeSource(2), stats: stats);
+      await r.open(book);
+      await until(() => r.queued.length == 8, 'all sentences');
+      for (var i = 0; i < 8; i++) {
+        await out.finishCurrent();
+      }
+      expect(stats.chaptersCompleted, 2);
+      expect(stats.booksCompleted, 1);
+    });
+
+    test('only time spent playing is counted', () async {
+      final stats = ListeningStats.empty();
+      final r = reader(FakeSource(1), stats: stats);
+      await r.open(book);
+      await until(() => r.queued.length == 4, 'sentences');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      final playing = stats.totalSeconds;
+      expect(playing, greaterThan(0));
+      await r.togglePlay(); // pause
+      final atPause = stats.totalSeconds;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(stats.totalSeconds, closeTo(atPause, 0.06));
+    });
+  });
+
+  test('onOpen runs before audio is made, so book prefs can apply', () async {
+    final seen = <String>[];
+    final r = ReaderController(
+      library: library,
+      source: FakeSource(1),
+      out: out,
+      voice: () async => synth,
+      voiceId: () => 'v',
+      onOpen: (b) => seen.add('open ${b.id} spoken=${synth.spoken.length}'),
+    );
+    readers.add(r);
+    await r.open(book);
+    expect(seen, ['open ${book.id} spoken=0']);
   });
 }
 

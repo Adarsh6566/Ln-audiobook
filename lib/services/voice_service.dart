@@ -33,7 +33,21 @@ class VoiceService extends ChangeNotifier {
 
   VoiceService(this.store, this.settings);
 
-  Voice get voice => settings.voice;
+  /// The narrator chosen for the open book alone, or null to use the
+  /// app-wide one (see [useBookVoice]).
+  Voice? _bookVoice;
+
+  Voice get voice => _bookVoice ?? settings.voice;
+
+  /// Speaks with [v] without changing the app-wide voice. Audio on disk is
+  /// kept: each chapter folder is stamped with the voice that made it.
+  void useBookVoice(Voice? v) {
+    if (_bookVoice?.id == v?.id) return;
+    _bookVoice = v;
+    error = null;
+    if (_engineVoiceId != voice.id) _stopEngine();
+    notifyListeners();
+  }
   int get threads => settings.threads;
   bool get installed => isInstalled(voice);
   bool isInstalled(Voice v) => _installed.contains(v.pack.id);

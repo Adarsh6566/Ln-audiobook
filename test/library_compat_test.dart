@@ -324,4 +324,28 @@ void main() {
     expect(book.coverFamily, 'custom');
     expect(book.coverSeed, 7);
   });
+
+  group('per-book playback preferences', () {
+    test('old shelves read as no own voice or speed; date added = last used',
+        () async {
+      final lib = await _openWith(_v040);
+      final b = lib.byId('web1')!;
+      expect(b.voiceId, isNull);
+      expect(b.speed, isNull);
+      expect(b.addedAt, DateTime.parse('2026-11-01T10:00:00.000'));
+    });
+
+    test('voice, speed and date added survive a save and reload', () async {
+      final lib = await _openWith(_v040);
+      final b = lib.byId('web1')!;
+      b.voiceId = 'alan';
+      b.speed = 1.5;
+      await lib.save();
+      final again = Book.fromJson(b.toJson());
+      expect((again.voiceId, again.speed), ('alan', 1.5));
+      expect(again.addedAt, b.addedAt);
+      // A book that never set them writes no such keys.
+      expect(lib.byId('epub1')!.toJson().containsKey('speed'), isFalse);
+    });
+  });
 }

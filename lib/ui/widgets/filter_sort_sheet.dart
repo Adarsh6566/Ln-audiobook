@@ -13,7 +13,7 @@ import 'kind_chip.dart';
 const shelfKindOptions = ['all', 'web', 'epub', 'pdf', 'photos', 'telugu'];
 
 /// Sort ids; persisted via Settings.update(shelfSort:).
-const shelfSortOptions = ['recent', 'title', 'progress'];
+const shelfSortOptions = ['recent', 'added', 'title', 'progress'];
 
 String shelfSortLabel(String sort) {
   switch (sort) {
@@ -21,6 +21,8 @@ String shelfSortLabel(String sort) {
       return 'Title';
     case 'progress':
       return 'Progress';
+    case 'added':
+      return 'Date added';
     default:
       return 'Recent';
   }

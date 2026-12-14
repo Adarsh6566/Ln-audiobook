@@ -77,6 +77,18 @@ class Book {
   /// Pinned by the user. Old shelves have no key and read as false.
   bool favourite;
 
+  /// Narrator picked for this book alone; null means the app-wide voice.
+  /// Old shelves have no key and read as null.
+  String? voiceId;
+
+  /// Playback speed picked for this book alone; null means the app-wide
+  /// speed. Old shelves have no key and read as null.
+  double? speed;
+
+  /// When the book joined the shelf (sorting by "date added"). Old shelves
+  /// have no key and read as [updatedAt].
+  final DateTime addedAt;
+
   /// In the trash since this time; null means on the shelf. Old shelves
   /// have no key and read as null.
   DateTime? deletedAt;
@@ -96,9 +108,13 @@ class Book {
     this.coverFamily,
     this.coverSeed,
     this.favourite = false,
+    this.voiceId,
+    this.speed,
+    DateTime? addedAt,
     this.deletedAt,
   })  : marks = marks ?? {},
-        updatedAt = updatedAt ?? DateTime.now();
+        updatedAt = updatedAt ?? DateTime.now(),
+        addedAt = addedAt ?? updatedAt ?? DateTime.now();
 
   /// The sentence to carry on from in [chapter]: its bookmark, or 0. A
   /// chapter heard to its last sentence starts over.
@@ -157,6 +173,9 @@ class Book {
       if (family != null) 'coverFamily': family,
       if (seed != null) 'coverSeed': seed,
       'favourite': favourite,
+      if (voiceId != null) 'voiceId': voiceId!,
+      if (speed != null) 'speed': speed!,
+      'addedAt': addedAt.toIso8601String(),
       if (trashedAt != null) 'deletedAt': trashedAt.toIso8601String(),
     };
   }
@@ -183,6 +202,9 @@ class Book {
         coverFamily: json['coverFamily'] as String?,
         coverSeed: json['coverSeed'] as int?,
         favourite: json['favourite'] as bool? ?? false,
+        voiceId: json['voiceId'] as String?,
+        speed: (json['speed'] as num?)?.toDouble(),
+        addedAt: DateTime.tryParse(json['addedAt'] as String? ?? ''),
         deletedAt: DateTime.tryParse(json['deletedAt'] as String? ?? ''),
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );

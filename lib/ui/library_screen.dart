@@ -361,6 +361,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       case 'title':
         out.sort((a, b) =>
             a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      case 'added':
+        out.sort((a, b) => b.addedAt.compareTo(a.addedAt));
       case 'progress':
         // Unknown length (web, still growing) sorts last.
         out.sort((a, b) =>

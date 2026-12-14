@@ -15,7 +15,9 @@ import 'playback_log_screen.dart';
 import 'theme.dart';
 import 'voice_lab_screen.dart';
 import 'widgets/sentence_text.dart';
+import 'widgets/sleep_sheet.dart';
 import 'widgets/speed_sheet.dart';
+import 'voices_screen.dart';
 import 'widgets/status_strip.dart';
 import 'widgets/text_settings_sheet.dart';
 
@@ -118,7 +120,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   void _stepSpeed(int direction) {
     final s = AppServices.instance;
-    final now = s.settings.speed;
+    final now = s.speed;
     var next = readerSpeeds.first;
     for (final speed in readerSpeeds) {
       if (direction > 0 && speed > now) {
@@ -127,8 +129,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       }
       if (direction < 0 && speed < now) next = speed;
     }
-    s.player.setSpeed(next);
-    s.settings.update(speed: next);
+    s.setSpeed(next);
   }
 
   Widget _screen() {
@@ -209,12 +210,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       ),
                       const PopupMenuItem(
                         value: 'sleep',
-                        enabled: false,
                         child: ListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             leading: Icon(Icons.bedtime_outlined),
-                            title: Text('Sleep timer (coming soon)')),
+                            title: Text('Sleep timer')),
                       ),
                       const PopupMenuItem(
                         value: 'keys',
@@ -396,7 +396,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
         TextSettingsSheet.show(context);
       case 'voice':
         Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const VoiceLabScreen()));
+            MaterialPageRoute(builder: (_) => const VoicesScreen(perBook: true)));
+      case 'sleep':
+        SleepSheet.show(context);
       case 'continuous':
         _reader.setContinuous(!book.continuous);
       case 'keys':
@@ -922,9 +924,17 @@ class _QuickActions extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
+              if (reader.sleepActive) ...[
+                ActionChip(
+                  avatar: const Icon(Icons.bedtime_outlined, size: 18),
+                  label: _SleepLeft(reader: reader),
+                  onPressed: () => SleepSheet.show(context),
+                ),
+                const SizedBox(width: 8),
+              ],
               ActionChip(
                 avatar: const Icon(Icons.speed, size: 18),
-                label: Text('${s.settings.speed}×'),
+                label: Text('${s.speed}×'),
                 onPressed: () => SpeedSheet.show(context),
               ),
               const SizedBox(width: 8),
@@ -968,5 +978,43 @@ class _QuickActions extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+
+/// Countdown text on the sleep chip, refreshed every second.
+class _SleepLeft extends StatefulWidget {
+  final ReaderController reader;
+
+  const _SleepLeft({required this.reader});
+
+  @override
+  State<_SleepLeft> createState() => _SleepLeftState();
+}
+
+class _SleepLeftState extends State<_SleepLeft> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(
+        const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.reader.sleepRemaining;
+    return Text(widget.reader.sleepAtChapterEnd
+        ? 'End of chapter'
+        : left == null
+            ? 'Sleep'
+            : formatCountdown(left));
   }
 }
