@@ -20,6 +20,10 @@ class SentenceParagraph extends StatelessWidget {
   final TextStyle heading;
   final bool isHeading;
   final VoidCallback onTap;
+  final TextAlign textAlign;
+
+  /// Overrides the saved highlight strength (tests, previews).
+  final double? highlightStrength;
 
   const SentenceParagraph({
     super.key,
@@ -31,6 +35,8 @@ class SentenceParagraph extends StatelessWidget {
     required this.heading,
     required this.isHeading,
     required this.onTap,
+    this.textAlign = TextAlign.start,
+    this.highlightStrength,
   });
 
   @override
@@ -38,7 +44,8 @@ class SentenceParagraph extends StatelessWidget {
     final extra = Theme.of(context).extension<AppColors>()!;
     // Display-only: the wash alpha is 0.24 times the reader highlight
     // setting (0.5–1.5), read here and never written.
-    final strength = AppServices.instance.settings.highlightStrength;
+    final strength = highlightStrength ??
+        AppServices.instance.settings.highlightStrength;
     final wash =
         extra.highlight.withValues(alpha: (0.24 * strength).clamp(0.0, 1.0));
     final spans = <TextSpan>[];
@@ -73,6 +80,7 @@ class SentenceParagraph extends StatelessWidget {
           onTap: onTap,
           child: Text.rich(
             TextSpan(style: isHeading ? heading : base, children: spans),
+            textAlign: isHeading ? TextAlign.start : textAlign,
           ),
         ),
       ),

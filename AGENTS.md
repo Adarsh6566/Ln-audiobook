@@ -39,6 +39,8 @@ Reading pipeline:
 | `lib/reader/audio_out.dart` | `AudioOut` interface + `JustAudioOut`. Tests use a fake. |
 | `lib/reader/chapter_source.dart` | `WebChapterSource`: cache → fetch → browser fallback → extract; follows "next" links; handles `#part-N` fragments. |
 | `lib/reader/utterances.dart` | Utterance/pause model. Changing it invalidates cached audio (see below). |
+| `lib/reader/font_validation.dart`, `custom_fonts.dart` | Imported reader fonts: byte validation, private storage, `FontLoader` registration. Settings holds only `readerFont = 'custom:<id>'`. Display only; never touches utterances or `audioFormat`. |
+| `lib/ui/reader_typography.dart`, `widgets/chapter_view.dart`, `follow_policy.dart` | Reader text look as one value; the scrolling chapter text with highlight-follow; when auto-scroll should move. See `docs/reader-typography-audit.md`. |
 | `lib/library/library.dart` | `Book`, `ChapterRef`, `BookKind {web, epub, pdf, photos}`, `Library` (JSON shelf, chapter cache, audio files, `audioFormat`). |
 | `lib/tts/` | `engines.dart` (engine grouping, Pocket gate), `voice_catalog.dart` (voices), `voice_pack.dart` (download/install, Piper conversion), `tts_engine.dart` (isolate worker), `custom_voice.dart` (HF link voices). |
 | `lib/text/` | `sentences.dart` (splitting, speech units), `numbers.dart`, `telugu.dart`. |

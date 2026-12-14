@@ -52,6 +52,16 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   bool wideMargins = false;
   double highlightStrength = 1.0;
 
+  /// Reader margins and reading width: 0 narrow, 1 normal, 2 wide, 3 extra
+  /// wide. Older files only had [wideMargins]; see [load].
+  int readerMargin = 1;
+
+  /// Paragraph gap as a multiple of the default (0.5 to 2.0).
+  double paragraphSpacing = 1.0;
+
+  /// 'start' (ragged right) or 'justify'. Display only.
+  String textAlign = 'start';
+
   /// Whether the one-time sentence-skip hint has been shown and handled.
   bool seenSentenceHint = false;
 
@@ -108,6 +118,15 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
             ((json['lineSpacing'] as num?)?.toDouble() ?? s.lineSpacing)
                 .clamp(0.8, 1.4);
         s.wideMargins = json['wideMargins'] as bool? ?? s.wideMargins;
+        s.readerMargin = ((json['readerMargin'] as num?)?.toInt() ??
+                (s.wideMargins ? 2 : 1))
+            .clamp(0, 3);
+        s.paragraphSpacing =
+            ((json['paragraphSpacing'] as num?)?.toDouble() ??
+                    s.paragraphSpacing)
+                .clamp(0.5, 2.0);
+        s.textAlign = _known(
+            json['textAlign'] as String?, const ['start', 'justify'], s.textAlign);
         s.highlightStrength =
             ((json['highlightStrength'] as num?)?.toDouble() ??
                     s.highlightStrength)
@@ -186,6 +205,9 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     double? lineSpacing,
     bool? wideMargins,
     double? highlightStrength,
+    int? readerMargin,
+    double? paragraphSpacing,
+    String? textAlign,
     bool? backgroundPlayback,
     bool? backgroundPromptDismissed,
   }) async {
@@ -217,6 +239,15 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         : shelfSort;
     this.lineSpacing = (lineSpacing ?? this.lineSpacing).clamp(0.8, 1.4);
     this.wideMargins = wideMargins ?? this.wideMargins;
+    if (wideMargins != null && readerMargin == null) {
+      // The older on/off switch still works: it picks normal or wide.
+      this.readerMargin = wideMargins ? 2 : 1;
+    }
+    this.readerMargin = (readerMargin ?? this.readerMargin).clamp(0, 3);
+    if (readerMargin != null) this.wideMargins = this.readerMargin >= 2;
+    this.paragraphSpacing =
+        (paragraphSpacing ?? this.paragraphSpacing).clamp(0.5, 2.0);
+    this.textAlign = _known(textAlign, const ['start', 'justify'], this.textAlign);
     this.backgroundPlayback = backgroundPlayback ?? this.backgroundPlayback;
     this.backgroundPromptDismissed =
         backgroundPromptDismissed ?? this.backgroundPromptDismissed;
@@ -259,6 +290,9 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'shelfSort': shelfSort,
       'lineSpacing': lineSpacing,
       'wideMargins': wideMargins,
+      'readerMargin': readerMargin,
+      'paragraphSpacing': paragraphSpacing,
+      'textAlign': textAlign,
       'highlightStrength': highlightStrength,
       'backgroundPlayback': backgroundPlayback,
       'backgroundPromptDismissed': backgroundPromptDismissed,

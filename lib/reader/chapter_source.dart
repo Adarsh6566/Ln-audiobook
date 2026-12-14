@@ -90,16 +90,19 @@ class WebChapterSource implements ChapterSource {
         result = await discoverer.discover(known);
       } else {
         if (book.chapters.isEmpty) return null;
-        final from = book.chapters[book.chapterIndex < book.chapters.length
-            ? book.chapterIndex
-            : 0]
+        final from = book
+            .chapters[book.chapterIndex < book.chapters.length
+                ? book.chapterIndex
+                : 0]
             .url;
         final page = _lastPage;
-        result = await discoverer.discoverFromChapter(from,
-            chapterHtml: page != null && page.url == from ? page.html : null,
-            askAiForLink: askAiForTocLink == null
-                ? null
-                : () => askAiForTocLink!(from));
+        result = await discoverer.discoverFromChapter(
+          from,
+          chapterHtml: page != null && page.url == from ? page.html : null,
+          askAiForLink: askAiForTocLink == null
+              ? null
+              : () => askAiForTocLink!(from),
+        );
       }
       if (result == null || result.entries.isEmpty) {
         book.tocCheckedAt = DateTime.now();
@@ -119,10 +122,13 @@ class WebChapterSource implements ChapterSource {
     if (toc == null || book.kind != BookKind.web || book.tocCheckedAt != null) {
       return;
     }
-    refreshIndex(book).then((_) {}, onError: (Object _) {
-      book.tocCheckedAt = DateTime.now();
-      library.save();
-    });
+    refreshIndex(book).then(
+      (_) {},
+      onError: (Object _) {
+        book.tocCheckedAt = DateTime.now();
+        library.save();
+      },
+    );
   }
 
   @override
@@ -135,8 +141,10 @@ class WebChapterSource implements ChapterSource {
     // PDF/EPUB text was all saved on import: past the end is the end.
     if (book.kind != BookKind.web) {
       if (index >= book.chapters.length) return null;
-      throw StateError('This chapter\'s text is missing. Remove the book '
-          'and import the file again.');
+      throw StateError(
+        'This chapter\'s text is missing. Remove the book '
+        'and import the file again.',
+      );
     }
 
     final Uri url;
@@ -203,8 +211,11 @@ class WebChapterSource implements ChapterSource {
     }
     _lastPage = page;
     final part = RegExp(r'^part-(\d+)$').firstMatch(url.fragment);
-    final chapters = await (await extractor())
-        .extractChapters(page.html, page.url, split: part != null);
+    final chapters = await (await extractor()).extractChapters(
+      page.html,
+      page.url,
+      split: part != null,
+    );
     // `chapters.first` threw a raw StateError on pages with no story text
     // (issue #4); surface the user-readable error instead.
     if (chapters.isEmpty) throw NoStoryFoundError();
@@ -229,15 +240,17 @@ class WebChapterSource implements ChapterSource {
   static void _checkPlausible(ExtractedChapter chapter) {
     if (chapter.wordCount < _minStoryWords) {
       throw SuspiciousChapterError(
-          'This page has almost no story text on it '
-          '(${chapter.wordCount} words), so it was not added as a chapter.');
+        'This page has almost no story text on it '
+        '(${chapter.wordCount} words), so it was not added as a chapter.',
+      );
     }
     final text = chapter.paragraphs.join('\n').toLowerCase();
     for (final marker in _paywallMarkers) {
       if (text.contains(marker)) {
         throw const SuspiciousChapterError(
-            'This chapter seems locked (the page asks you to log in or '
-            'pay), so later chapters were not added.');
+          'This chapter seems locked (the page asks you to log in or '
+          'pay), so later chapters were not added.',
+        );
       }
     }
   }
