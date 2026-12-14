@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import '../../reader/reader_controller.dart';
 import '../../services/app_services.dart';
 import '../reader_screen.dart';
-import '../theme.dart';
 
 /// 64 dp persistent player: cover, title + chapter, play/pause, thin
 /// chapter-progress line on top. Swipe down pauses and hides it until the

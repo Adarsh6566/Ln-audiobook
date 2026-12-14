@@ -37,18 +37,18 @@ void main() {
     // Settings, scrolled to the bottom.
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Voice Lab'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
     await tester.pumpAndSettle();
-    expect(find.text('Storage'), findsOneWidget);
-    await back();
+    expect(find.text('Storage and data'), findsOneWidget);
+    expect(find.text('Voice Lab'), findsOneWidget);
 
-    // Voice Lab.
-    await tester.tap(find.byTooltip('Voice Lab'));
+    // Voice Lab (now reached from Settings only).
+    await tester.tap(find.text('Voice Lab'));
     await tester.pumpAndSettle();
     expect(find.text('తె'), findsWidgets,
         reason: 'Telugu voices are labelled');
     await back();
+    await back(); // out of Settings
 
     // A book with a Telugu title: continue card, tile, cover letter, index.
     final book = await s.library.addImported(

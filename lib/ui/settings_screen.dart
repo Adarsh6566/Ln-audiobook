@@ -106,7 +106,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AppNav(
-      selectedIndex: 2,
       appBar: AppBar(title: const Text('Settings')),
       body: ListenableBuilder(
         listenable: Listenable.merge([_s.settings, _s.voice]),
@@ -228,12 +227,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ?.copyWith(color: theme.colorScheme.outline),
               ),
               const SizedBox(height: 8),
+              Text('Accent colour', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   for (final a in accentOptions)
                     ChoiceChip(
+                      avatar: CircleAvatar(
+                        backgroundColor: accentSwatch(a.id),
+                        radius: 8,
+                      ),
                       label: Text(a.name),
                       selected: _s.settings.accent == a.id,
                       onSelected: (v) {
@@ -241,6 +246,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       },
                     ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _s.settings.appFont,
+                decoration: const InputDecoration(
+                    labelText: 'App font',
+                    helperText: 'Titles and menus. Book text has its own '
+                        'font under Reading.'),
+                items: [
+                  for (final f in appFontOptions)
+                    DropdownMenuItem(value: f.id, child: Text(f.name)),
+                ],
+                onChanged: (v) {
+                  if (v != null) _s.settings.update(appFont: v);
+                },
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -367,9 +387,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.memory_outlined),
-                title: const Text('Speech threads and benchmarks'),
+                title: const Text('Voice Lab'),
                 subtitle: const Text(
-                    'CPU threads and the speed test live in Voice Lab'),
+                    'Try voices, CPU threads, speed test, audio files'),
                 onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
