@@ -17,6 +17,7 @@ import '../audio/wav.dart';
 import '../library/library.dart';
 import '../tts/tts_engine.dart';
 import '../web/chapter_extractor.dart';
+import '../services/listening_stats.dart';
 import '../web/page_fetcher.dart';
 import 'audio_out.dart';
 import 'chapter_source.dart';
@@ -59,6 +60,13 @@ class ReaderController extends ChangeNotifier {
   /// Waits between attempts when fetching a chapter fails (see [_retrying]).
   final List<Duration> retryWaits;
 
+  /// Where real listening time and finished chapters/books are counted.
+  final ListeningStats? stats;
+
+  /// Called when a book is opened, before its audio is made, so per-book
+  /// voice and speed can be applied.
+  final void Function(Book book)? onOpen;
+
   ReaderController({
     required this.library,
     required this.source,
@@ -68,6 +76,9 @@ class ReaderController extends ChangeNotifier {
     this.lookahead = const Duration(minutes: 8),
     this.idleRelease = const Duration(minutes: 20),
     Duration idleCheck = const Duration(minutes: 1),
+    Duration statsTick = const Duration(seconds: 5),
+    this.stats,
+    this.onOpen,
     this.log = _ignore,
     this.retryWaits = const [
       Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30),
@@ -80,13 +91,94 @@ class ReaderController extends ChangeNotifier {
       out.completedStream.listen((_) => _onCompleted()),
     ];
     _idleTimer = Timer.periodic(idleCheck, (_) => _checkIdle());
+    if (stats != null) {
+      _statsTimer = Timer.periodic(statsTick, (_) => _tickStats());
+    }
   }
 
   static void _ignore(String _) {}
 
   late final List<StreamSubscription<Object?>> _subs;
   late final Timer _idleTimer;
+  Timer? _statsTimer;
+  DateTime? _statsSavedAt;
   DateTime? _idleSince;
+
+  // ── Sleep timer ──────────────────────────────────────────────────────
+  DateTime? _sleepAt;
+  Timer? _sleepTimer;
+  bool _sleepAtChapterEnd = false;
+  bool _disposed = false;
+
+  /// Time left on the sleep timer, or null when no timed timer is set.
+  Duration? get sleepRemaining {
+    final at = _sleepAt;
+    if (at == null) return null;
+    final left = at.difference(DateTime.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// "Stop after current chapter" is armed.
+  bool get sleepAtChapterEnd => _sleepAtChapterEnd;
+  bool get sleepActive => _sleepAt != null || _sleepAtChapterEnd;
+
+  /// Pauses after [d]. Replaces any earlier timer.
+  void setSleepTimer(Duration d) {
+    cancelSleep(notify: false);
+    _sleepAt = DateTime.now().add(d);
+    _sleepTimer = Timer(d, () => unawaited(_sleepNow('timer ran out')));
+    log('Sleep timer set for ${d.inMinutes} min');
+    notifyListeners();
+  }
+
+  /// Pauses when the chapter being heard ends.
+  void sleepAfterChapter() {
+    cancelSleep(notify: false);
+    _sleepAtChapterEnd = true;
+    log('Sleep timer: stop after this chapter');
+    notifyListeners();
+  }
+
+  void cancelSleep({bool notify = true}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepAt = null;
+    _sleepAtChapterEnd = false;
+    if (notify) notifyListeners();
+  }
+
+  /// Also called at every sentence boundary: if the OS delayed the Dart
+  /// timer while the screen was off, the next sentence still stops it.
+  Future<void> _sleepNow(String why) async {
+    if (!sleepActive) return;
+    cancelSleep(notify: false);
+    log('Sleep timer: paused ($why)');
+    await out.pause();
+    await savePosition();
+    if (!_disposed) notifyListeners();
+  }
+
+  void _tickStats() {
+    final st = stats;
+    if (st == null) return;
+    final playing = status == ReaderStatus.reading &&
+        out.playing &&
+        !out.isCompleted;
+    st.tick(DateTime.now(), playing: playing);
+    _flushStats();
+  }
+
+  void _flushStats({bool force = false}) {
+    final st = stats;
+    if (st == null) return;
+    final now = DateTime.now();
+    final last = _statsSavedAt;
+    if (!force && last != null && now.difference(last) < const Duration(seconds: 30)) {
+      return;
+    }
+    _statsSavedAt = now;
+    unawaited(st.save().catchError((Object e) => log('Could not save stats: $e')));
+  }
 
   /// When playback ran out of audio and started waiting for the voice.
   DateTime? _stalledAt;
@@ -125,6 +217,7 @@ class ReaderController extends ChangeNotifier {
     if (book != null && book!.id != b.id) await savePosition();
     book = b;
     _chapters.clear();
+    onOpen?.call(b);
     await library.touch(b);
     await _restart(b.chapterIndex, b.sentenceIndex, autoplay: autoplay);
   }
@@ -205,6 +298,7 @@ class ReaderController extends ChangeNotifier {
     if (out.playing && !out.isCompleted) {
       await out.pause();
       await savePosition();
+      _flushStats(force: true);
     } else if (_queue.isEmpty ||
         status == ReaderStatus.finished ||
         status == ReaderStatus.error) {
@@ -230,8 +324,12 @@ class ReaderController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tells listeners the book's own speed or voice changed.
+  void prefsChanged() => notifyListeners();
+
   /// Stops reading and empties the player (e.g. the book was deleted).
   Future<void> close() async {
+    cancelSleep(notify: false);
     await savePosition();
     _generation++;
     _queue.clear();
@@ -243,11 +341,14 @@ class ReaderController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     for (final s in _subs) {
       s.cancel();
     }
     _saveTimer?.cancel();
     _idleTimer.cancel();
+    _statsTimer?.cancel();
+    _sleepTimer?.cancel();
     _generation++;
     super.dispose();
   }
@@ -566,6 +667,7 @@ class ReaderController extends ChangeNotifier {
       if (left != null &&
           (b.marks[left.index]?.sentence ?? -1) >= left.utterances.length - 1) {
         b.marks.remove(left.index);
+        stats?.chapterCompleted(b.id, left.index);
       }
       final loaded = _chapters[q.chapter];
       if (loaded != null) chapter = loaded;
@@ -589,6 +691,11 @@ class ReaderController extends ChangeNotifier {
       }
     }
     _wakeProducer();
+    if (_sleepAtChapterEnd && changedChapter) {
+      unawaited(_sleepNow('chapter ended'));
+    } else if (_sleepAt != null && !DateTime.now().isBefore(_sleepAt!)) {
+      unawaited(_sleepNow('time was up'));
+    }
     notifyListeners();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(seconds: 2), savePosition);
@@ -597,6 +704,17 @@ class ReaderController extends ChangeNotifier {
 
   void _onCompleted() {
     if (_queue.isEmpty) return;
+    // The player ran out of audio: nothing is left for a timer to stop.
+    if (_producerDone) cancelSleep();
+    if (_producerDone && !_producerFailed) {
+      final b = book;
+      final ch = chapter;
+      if (b != null && ch != null) {
+        stats?.chapterCompleted(b.id, ch.index);
+        if (ch.index >= b.chapters.length - 1) stats?.bookCompleted(b.id);
+      }
+      _flushStats(force: true);
+    }
     if (_producerDone) {
       _setStatus(
           _producerFailed ? ReaderStatus.error : ReaderStatus.finished);

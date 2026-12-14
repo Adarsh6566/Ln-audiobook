@@ -20,6 +20,7 @@ import '../web/browser_fetcher.dart';
 import '../web/chapter_extractor.dart';
 import '../web/page_fetcher.dart';
 import '../web/site_recipes.dart';
+import 'listening_stats.dart';
 import 'playback_log.dart';
 import 'settings.dart';
 import 'voice_service.dart';
@@ -37,9 +38,39 @@ class AppServices {
   final AudioPlayer player;
   final ReaderController reader;
   final PlaybackLog playbackLog;
+  final ListeningStats stats;
 
   AppServices._(this.settings, this.voice, this.library, this.recipes,
-      this.fetcher, this.player, this.reader, this.playbackLog);
+      this.fetcher, this.player, this.reader, this.playbackLog, this.stats);
+
+  /// Speed in force: the open book's own, else the app-wide default.
+  double get speed => reader.book?.speed ?? settings.speed;
+
+  /// Sets the speed for the open book (the default stays as it was); with
+  /// no book open, changes the default.
+  Future<void> setSpeed(double value) async {
+    await player.setSpeed(value);
+    final b = reader.book;
+    if (b == null) {
+      await settings.update(speed: value);
+      return;
+    }
+    b.speed = value;
+    await library.save();
+    reader.prefsChanged();
+  }
+
+  /// Applies [b]'s own voice and speed, or the defaults when it has none.
+  void applyBookPrefs(Book b) {
+    player.setSpeed(b.speed ?? settings.speed);
+    final id = b.voiceId;
+    Voice? own;
+    if (id != null) {
+      final v = settings.allVoices.where((v) => v.id == id).firstOrNull;
+      if (v != null && voice.isInstalled(v)) own = v;
+    }
+    voice.useBookVoice(own);
+  }
 
   static Future<void> init() async {
     final support = await getApplicationSupportDirectory();
@@ -54,6 +85,8 @@ class AppServices {
     await voice.init();
     voice.prewarm();
     final library = await Library.open(Directory(p.join(support.path, 'library')));
+    // Books trashed over 30 days ago are finally removed (never ran before).
+    await library.purgeExpiredTrash();
     final recipes =
         await RecipeStore.open(File(p.join(support.path, 'site_recipes.json')));
     final fetcher = PageFetcher();
@@ -67,6 +100,8 @@ class AppServices {
     );
     await player.setSpeed(settings.speed);
 
+    final stats =
+        await ListeningStats.open(File(p.join(support.path, 'listening_stats.json')));
     late final AppServices services;
     late final ReaderController reader;
     // Lock-screen art: the book's saved cover file, if it has one.
@@ -83,6 +118,8 @@ class AppServices {
       library: library,
       out: out,
       log: playbackLog.add,
+      stats: stats,
+      onOpen: (b) => services.applyBookPrefs(b),
       voice: voice.engine,
       voiceId: () => voice.voice.id,
       source: WebChapterSource(
@@ -93,7 +130,7 @@ class AppServices {
       ),
     );
     services = AppServices._(settings, voice, library, recipes, fetcher,
-        player, reader, playbackLog);
+        player, reader, playbackLog, stats);
     instance = services;
   }
 

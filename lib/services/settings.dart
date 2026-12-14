@@ -32,6 +32,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   /// in the theme builders, so old installs migrate silently.
   String appearance = 'dark';
   String accent = 'violet';
+  String appFont = 'default';
   bool dynamicColor = false;
   String readerFont = 'literata';
   String readerBackground = 'night';
@@ -79,7 +80,10 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         s.appearance = _known(
             json['appearance'] as String?, const ['system', 'dark', 'light', 'amoled'], s.appearance);
         s.accent = _known(json['accent'] as String?,
-            const ['violet', 'ember', 'moss'], s.accent);
+            const ['violet', 'ember', 'moss', 'ocean', 'teal', 'rose', 'gold'],
+            s.accent);
+        s.appFont = _known(json['appFont'] as String?,
+            const ['default', 'clean', 'book', 'readable'], s.appFont);
         s.dynamicColor = json['dynamicColor'] as bool? ?? s.dynamicColor;
         s.coverTitles = json['coverTitles'] as bool? ?? s.coverTitles;
         s.onboarded = json['onboarded'] as bool? ?? s.onboarded;
@@ -157,6 +161,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     double? textSize,
     String? appearance,
     String? accent,
+    String? appFont,
     bool? dynamicColor,
     String? readerFont,
     String? readerBackground,
@@ -178,6 +183,8 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         : appearance;
     this.accent =
         (accent == null || accent.isEmpty) ? this.accent : accent;
+    this.appFont =
+        (appFont == null || appFont.isEmpty) ? this.appFont : appFont;
     this.dynamicColor = dynamicColor ?? this.dynamicColor;
     this.readerFont = (readerFont == null || readerFont.isEmpty)
         ? this.readerFont
@@ -223,6 +230,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'textSize': textSize,
       'appearance': appearance,
       'accent': accent,
+      'appFont': appFont,
       'dynamicColor': dynamicColor,
       'readerFont': readerFont,
       'readerBackground': readerBackground,

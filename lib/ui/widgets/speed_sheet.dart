@@ -20,9 +20,9 @@ class SpeedSheet extends StatelessWidget {
     final s = AppServices.instance;
     final theme = Theme.of(context);
     return ListenableBuilder(
-      listenable: s.settings,
+      listenable: Listenable.merge([s.settings, s.reader]),
       builder: (context, _) {
-        final speed = s.settings.speed;
+        final speed = s.speed;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
@@ -62,7 +62,10 @@ class SpeedSheet extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text('Applies instantly, even mid-sentence.',
+                Text(
+                    s.reader.book == null
+                        ? 'Applies instantly, even mid-sentence.'
+                        : 'Saved for this book. The default stays in Settings.',
                     style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant)),
               ],
@@ -74,7 +77,6 @@ class SpeedSheet extends StatelessWidget {
   }
 
   void _setSpeed(AppServices s, double value) {
-    s.player.setSpeed(value);
-    s.settings.update(speed: value);
+    s.setSpeed(value);
   }
 }

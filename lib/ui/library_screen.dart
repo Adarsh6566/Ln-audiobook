@@ -20,7 +20,6 @@ import 'reader_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'voice_card.dart';
-import 'voice_lab_screen.dart';
 import 'widgets/add_sheet.dart';
 import 'widgets/app_nav.dart';
 import 'widgets/book_cover.dart';
@@ -36,28 +35,18 @@ class LibraryScreen extends StatefulWidget {
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-/// Local stand-ins until the model lands Book.favourite/deletedAt (plus
-/// Library.moveToTrash): in-memory favourite ids, and ids hidden during the
-/// Trash Undo window. Trash deletes only after the SnackBar closes without
-/// Undo, so nothing is ever destroyed before the user can take it back.
-final _favouriteIds = <String>{};
-final _favouritesTick = ValueNotifier<int>(0);
-final _pendingTrashIds = <String>{};
-final _trashTick = ValueNotifier<int>(0);
+/// Whether [book] is starred (persisted on the book itself).
+bool isFavourite(Book book) => book.favourite;
 
-/// Whether [book] is starred. Reads Book.favourite once that field lands;
-/// until then this in-memory set (lost on restart).
-bool isFavourite(Book book) => _favouriteIds.contains(book.id);
-
-/// Flip the star. Becomes `book.favourite = !book.favourite; library.save()`
-/// once the model field lands.
+/// Flip the star and save it to the shelf.
 void toggleFavourite(Book book) {
-  if (!_favouriteIds.remove(book.id)) _favouriteIds.add(book.id);
-  _favouritesTick.value++;
+  book.favourite = !book.favourite;
+  AppServices.instance.library.save();
 }
 
-/// Hide [books] immediately, delete them only if the Undo window lapses.
-/// Becomes Library.moveToTrash + restore once that helper lands.
+/// Move [books] to Trash (kept 30 days, restorable from Settings > Trash).
+/// Undo in the SnackBar restores them straight away. Nothing is destroyed
+/// here: audio and chapters stay until the trash expires or is emptied.
 Future<void> trashBooks(BuildContext context, List<Book> books) async {
   if (books.isEmpty) return;
   final s = AppServices.instance;
@@ -65,42 +54,28 @@ Future<void> trashBooks(BuildContext context, List<Book> books) async {
       books.any((b) => b.id == s.reader.book!.id)) {
     await s.reader.close();
   }
-  final ids = {for (final b in books) b.id};
-  _pendingTrashIds.addAll(ids);
-  _trashTick.value++;
-  if (!context.mounted) {
-    await _deleteTrash(ids);
-    return;
+  for (final b in books) {
+    await s.library.moveToTrash(b);
   }
+  if (!context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
-  final reason = await messenger
-      .showSnackBar(
-        SnackBar(
-          content: Text(books.length == 1
-              ? 'Moved "${books.first.title}" to Trash'
-              : 'Moved ${books.length} books to Trash'),
-          duration: const Duration(seconds: 6),
-          action: SnackBarAction(label: 'Undo', onPressed: () {}),
-        ),
-      )
-      .closed;
-  if (reason == SnackBarClosedReason.action) {
-    _pendingTrashIds.removeAll(ids);
-    _trashTick.value++;
-  } else {
-    await _deleteTrash(ids);
-  }
-}
-
-Future<void> _deleteTrash(Set<String> ids) async {
-  final s = AppServices.instance;
-  _pendingTrashIds.removeAll(ids);
-  for (final id in ids) {
-    final book = s.library.byId(id);
-    if (book != null) await s.library.remove(book);
-  }
-  _trashTick.value++;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(books.length == 1
+          ? 'Moved "${books.first.title}" to Trash'
+          : 'Moved ${books.length} books to Trash'),
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          for (final b in books) {
+            s.library.restore(b);
+          }
+        },
+      ),
+    ),
+  );
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
@@ -135,7 +110,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final s = AppServices.instance;
     final selecting = _selected.isNotEmpty;
     return AppNav(
-      selectedIndex: 0,
       appBar: selecting
           ? AppBar(
               leading: IconButton(
@@ -180,14 +154,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               title: const Text('Audiobook'),
               actions: [
                 IconButton(
-                  tooltip: 'Voice Lab',
-                  icon: const Icon(Icons.graphic_eq),
-                  onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const VoiceLabScreen())),
-                ),
-                IconButton(
                   tooltip: 'Settings',
                   icon: const Icon(Icons.settings_outlined),
                   onPressed: () => Navigator.push(
@@ -228,14 +194,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         },
         child: ListenableBuilder(
           listenable: Listenable.merge(
-              [s.library, s.reader, s.settings, _favouritesTick, _trashTick]),
+              [s.library, s.reader, s.settings]),
           builder: (context, _) {
             final books = s.library.books;
             final sort = s.settings.shelfSort;
-            final shelf = [
-              for (final b in books)
-                if (!_pendingTrashIds.contains(b.id)) b,
-            ];
+            final shelf = books;
             final visible = _filterSort(shelf, sort);
             final hasMini = s.reader.book != null;
             final bottomPad = ShelfInsets.bottom(
@@ -398,6 +361,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       case 'title':
         out.sort((a, b) =>
             a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      case 'added':
+        out.sort((a, b) => b.addedAt.compareTo(a.addedAt));
       case 'progress':
         // Unknown length (web, still growing) sorts last.
         out.sort((a, b) =>

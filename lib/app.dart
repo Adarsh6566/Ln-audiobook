@@ -56,6 +56,7 @@ class _AudiobookAppState extends State<AudiobookApp> {
           final themes = appThemes(
             appearance: s.appearance,
             accent: s.accent,
+            appFont: s.appFont,
             // AMOLED keeps true blacks; dynamic colour would wash them out.
             lightDynamic: s.dynamicColor && !amoled && Platform.isAndroid
                 ? lightDynamic

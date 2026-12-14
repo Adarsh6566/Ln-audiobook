@@ -7,11 +7,26 @@ import '../tts/voice_pack.dart';
 /// Every available narrator: download, select, remove, or add one from a
 /// Hugging Face link.
 class VoicePicker extends StatelessWidget {
-  const VoicePicker({super.key});
+  /// Choose for the open book only: no app-wide change, and audio already
+  /// on disk is kept (each chapter folder is stamped with its voice).
+  final bool perBook;
+
+  const VoicePicker({super.key, this.perBook = false});
 
   Future<void> _select(BuildContext context, Voice v) async {
     final s = AppServices.instance;
     if (s.voice.voice.id == v.id) return;
+    final book = s.reader.book;
+    if (perBook && book != null) {
+      if (!s.voice.isInstalled(v)) return; // download first, then pick
+      await s.reader.close();
+      book.voiceId = v.id;
+      await s.library.save();
+      // Reopened paused at the same sentence; open() applies the book's voice.
+      await s.reader.open(book, autoplay: false);
+      s.voice.prewarm();
+      return;
+    }
     // Audio already generated was spoken by the old voice: drop it.
     await s.reader.close();
     await s.library.deleteAudio();

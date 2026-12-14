@@ -1,7 +1,8 @@
 /// Quiet Library at Night: tokens, colour schemes, type and shared styling.
 ///
 /// Dark "Midnight Ink" is the default; "Paper" follows the day, "AMOLED" is
-/// true black. Accents (Violet/Ember/Moss) only swap the primary family.
+/// true black. Accents only swap the primary family; the app font is a
+/// user choice ([appFontOptions]).
 /// Reader backgrounds are independent of the app theme (see [ReaderPalette]).
 library;
 
@@ -41,11 +42,35 @@ String readerFamilyFor(String id) => readerFontOptions
     .firstWhere((o) => o.id == id, orElse: () => readerFontOptions.first)
     .family;
 
+/// App-wide font choices (Settings > Appearance). Reading text keeps its own
+/// setting; this changes titles and interface text. Telugu fallbacks stay.
+const appFontOptions = [
+  AppFontOption('default', 'Classic (Fraunces + Inter)', displayFamily,
+      uiFamily),
+  AppFontOption('clean', 'Clean (Inter)', uiFamily, uiFamily),
+  AppFontOption('book', 'Bookish (Literata)', readingFamily, readingFamily),
+  AppFontOption('readable', 'Easy to read (Atkinson)', dyslexiaFamily,
+      dyslexiaFamily),
+];
+
+class AppFontOption {
+  final String id;
+  final String name;
+  final String display;
+  final String ui;
+  const AppFontOption(this.id, this.name, this.display, this.ui);
+}
+
+/// Families the [display] and [ui] helpers currently use. Set by
+/// [appThemes] before any theme is built, so a font change re-themes the app.
+String activeDisplayFamily = displayFamily;
+String activeUiFamily = uiFamily;
+
 /// Titles on shelf, book titles, big headings.
 TextStyle display(TextStyle? base,
         {FontWeight? weight, double? size, double? height}) =>
     (base ?? const TextStyle()).copyWith(
-      fontFamily: displayFamily,
+      fontFamily: activeDisplayFamily,
       fontFamilyFallback: const [teluguSansFamily, 'Georgia', 'serif'],
       fontWeight: weight,
       fontSize: size,
@@ -57,7 +82,7 @@ TextStyle display(TextStyle? base,
 TextStyle ui(TextStyle? base,
         {FontWeight? weight, double? size, double? height}) =>
     (base ?? const TextStyle()).copyWith(
-      fontFamily: uiFamily,
+      fontFamily: activeUiFamily,
       fontFamilyFallback: const [teluguSansFamily, 'sans-serif'],
       fontWeight: weight,
       fontSize: size,
@@ -138,29 +163,21 @@ const readerSpeeds = [0.8, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0];
 
 /// Bottom padding for scrollable content above the app chrome.
 ///
-/// Assumes the app shell stacks, bottom-up: the system gesture/nav inset
-/// ([systemBottom], i.e. MediaQuery viewPadding.bottom), an optional
-/// 64 dp mini player (shown while audio is loaded), the 80 dp bottom
-/// navigation bar (always present), an optional 72 dp FAB clearance (only
-/// on screens that show a floating action button), plus 16 dp of breathing
-/// room (== [AppGap.lg]). Update the constants below if the shell's
-/// mini-player, nav-bar, or FAB metrics change.
+/// The Scaffold lifts the body above the docked mini-player, so the shelf
+/// only needs clearance for the floating Add button plus a little air.
 abstract final class ShelfInsets {
-  static const double miniPlayerHeight = 64;
-  static const double navBarHeight = 80;
   static const double fabClearance = 72;
   static const double breathingRoom = AppGap.lg;
 
+  /// Extra scroll room so the last row clears the floating Add button. The
+  /// Scaffold already lifts the body above the mini-player, so only the
+  /// button and a little air are added here.
   static double bottom({
     required bool miniPlayer,
     required bool fab,
     required double systemBottom,
   }) =>
-      systemBottom +
-      (miniPlayer ? miniPlayerHeight : 0) +
-      navBarHeight +
-      (fab ? fabClearance : 0) +
-      breathingRoom;
+      (fab ? fabClearance : 0) + breathingRoom;
 }
 
 /// ---------------------------------------------------------------------------
@@ -218,6 +235,10 @@ const accentOptions = [
   AccentOption('violet', 'Violet'),
   AccentOption('ember', 'Ember'),
   AccentOption('moss', 'Moss'),
+  AccentOption('ocean', 'Ocean'),
+  AccentOption('teal', 'Teal'),
+  AccentOption('rose', 'Rose'),
+  AccentOption('gold', 'Gold'),
 ];
 
 class AccentOption {
@@ -227,6 +248,9 @@ class AccentOption {
 }
 
 const defaultAccent = 'violet';
+
+/// The bright accent colour, for swatches in the Settings picker.
+Color accentSwatch(String id) => Color(_accentFor(id).primary);
 
 /// Reader backgrounds, independent of the app theme.
 const readerBackgroundOptions = [
@@ -299,6 +323,22 @@ const _accents = {
       lightPrimary: 0xFF15803D,
       lightContainer: 0xFFD3F8DF,
       lightOnContainer: 0xFF0C2E1D),
+  'ocean': _Accent(0xFF7DB8FF, 0xFF12335E, 0xFFD8E9FF,
+      lightPrimary: 0xFF1D5FB8,
+      lightContainer: 0xFFD8E9FF,
+      lightOnContainer: 0xFF0A2447),
+  'teal': _Accent(0xFF5EEAD4, 0xFF0F4A44, 0xFFC9F7EF,
+      lightPrimary: 0xFF0F766E,
+      lightContainer: 0xFFC9F7EF,
+      lightOnContainer: 0xFF06302C),
+  'rose': _Accent(0xFFF9A8D4, 0xFF5E1E3F, 0xFFFFD9EC,
+      lightPrimary: 0xFFBE185D,
+      lightContainer: 0xFFFFD9EC,
+      lightOnContainer: 0xFF4A0F2D),
+  'gold': _Accent(0xFFF5C84B, 0xFF4F3B07, 0xFFFFEFC2,
+      lightPrimary: 0xFF8A6100,
+      lightContainer: 0xFFFFEFC2,
+      lightOnContainer: 0xFF3D2C00),
 };
 
 _Accent _accentFor(String id) => _accents[id] ?? _accents['violet']!;
@@ -519,9 +559,14 @@ ThemeData _finish(ThemeData base, ColorScheme scheme) {
 ({ThemeData light, ThemeData dark}) appThemes({
   required String appearance,
   required String accent,
+  String appFont = 'default',
   ColorScheme? lightDynamic,
   ColorScheme? darkDynamic,
 }) {
+  final font = appFontOptions.firstWhere((o) => o.id == appFont,
+      orElse: () => appFontOptions.first);
+  activeDisplayFamily = font.display;
+  activeUiFamily = font.ui;
   ThemeData light() =>
       buildAppTheme(dark: false, accent: accent, base: lightDynamic);
   ThemeData dark() =>
