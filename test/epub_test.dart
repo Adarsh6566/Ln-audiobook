@@ -94,6 +94,35 @@ void main() {
     expect(book.chapters.map((c) => c.title), ['Prologue', 'Section 2']);
   });
 
+  test('the real contents win over the spine, in order, without duplicates', () {
+    final book = readEpub(_epub({
+      'OPS/book.opf': _opf(spine: ['a', 'b'], nav: true),
+      // The same target listed again later (nested lists do this), and a
+      // link to a file that is not in the book.
+      'OPS/nav.xhtml': _xhtml('''<nav epub:type="toc"><ol>
+          <li><a href="text/a.xhtml#x">Alpha</a></li>
+          <li><a href="text/a.xhtml#y">Beta</a></li>
+          <li><a href="text/missing.xhtml">Ghost</a></li>
+          <li><a href="text/a.xhtml#x">Alpha again</a></li>
+          <li><a href="text/b.xhtml">Gamma</a></li></ol></nav>'''),
+      'OPS/text/a.xhtml': _xhtml(
+          '<h2 id="x">Alpha</h2>${_para('A', 2)}<h2 id="y">Beta</h2>${_para('B', 2)}'),
+      'OPS/text/b.xhtml': _xhtml(_para('G', 2)),
+    }));
+    expect(book.chapters.map((c) => c.title), ['Alpha', 'Beta', 'Gamma']);
+  });
+
+  test('a one-entry contents is not enough: the spine gives the chapters', () {
+    final book = readEpub(_epub({
+      'OPS/book.opf': _opf(spine: ['x', 'y'], nav: true),
+      'OPS/nav.xhtml': _xhtml(
+          '<nav epub:type="toc"><ol><li><a href="text/x.xhtml">Only</a></li></ol></nav>'),
+      'OPS/text/x.xhtml': _xhtml('<h1>Prologue</h1>${_para('X', 2)}'),
+      'OPS/text/y.xhtml': _xhtml(_para('Y', 2)),
+    }));
+    expect(book.chapters.map((c) => c.title), ['Prologue', 'Section 2']);
+  });
+
   test('a non-EPUB file gives a clear error', () {
     expect(() => readEpub(utf8.encode('just text')),
         throwsA(isA<EpubFormatError>()));

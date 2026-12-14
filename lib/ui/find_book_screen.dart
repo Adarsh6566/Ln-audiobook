@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../books/importer.dart';
+import '../library/library.dart';
 import '../search/ai_web_search.dart';
 import '../search/book_download.dart';
 import '../search/book_search.dart';
@@ -10,7 +11,6 @@ import '../web/browser_fetcher.dart';
 import '../web/page_fetcher.dart';
 import 'add_link_screen.dart';
 import 'book_index_screen.dart';
-import 'reader_screen.dart';
 import 'widgets/book_cover.dart';
 
 /// Type a novel's name. If lightnovel.to has it, tapping it reads the first
@@ -237,37 +237,23 @@ class _FindBookScreenState extends State<FindBookScreen> {
     }
   }
 
-  /// The direct pipeline: find the first chapter, read it, put the novel on
-  /// the shelf and start listening. Later chapters are fetched as you go.
+  /// The direct pipeline: find the novel's first chapter address, put the
+  /// novel on the shelf (no chapter text is downloaded yet) and open its
+  /// chapter index, which reads the full list. Nothing plays; a chapter is
+  /// fetched when the user opens it.
   Future<void> _readOnline(SearchHit hit) async {
-    final started = await _withProgress<bool>(
+    final book = await _withProgress<Book>(
         'Finding the first chapter…', null, (status, _) async {
       final url = await hit.firstChapter!();
-      status.value = 'Reading the first chapter…';
-      final page = await _fetch(url);
-      final chapter = (await _s
-              .extractor()
-              .extractChapters(page.html, page.url, split: false))
-          .first;
-      if (chapter.paragraphs.isEmpty) {
-        throw const SearchError('No story text was found on that page.');
-      }
-      final isNew = !_s.library.books
-          .any((b) => b.chapters.any((c) => c.url == chapter.url));
-      final book = await _s.library.addFromChapter(chapter,
+      return _s.library.addWebBook(url,
+          title: hit.title,
+          indexUrl: hit.indexUrl,
           continuous: _s.settings.continuousByDefault);
-      if (isNew) {
-        book.title = hit.title;
-        await _s.library.save();
-      }
-      status.value = 'Starting the audiobook…';
-      await _s.reader.open(book);
-      return true;
     });
-    if (started != true || !mounted) return;
+    if (book == null || !mounted) return;
     Navigator.pop(context); // progress dialog
-    await Navigator.pushReplacement(
-        context, MaterialPageRoute(builder: (_) => const ReaderScreen()));
+    await Navigator.pushReplacement(context,
+        MaterialPageRoute(builder: (_) => BookIndexScreen(book: book)));
   }
 
   /// AI suggestions go through the add-link screen, which shows what will

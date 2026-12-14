@@ -619,7 +619,9 @@ ImportedBook buildPdfBook(List<List<PdfLine>> rawPages, List<PdfMark> bookmarks,
     contents: _usable(resolvePrintedToc(findPrintedToc(pages), pages), pages),
     headings: _usable(findHeadings(pages), pages),
   );
+  var pageRanges = false;
   if (marks.length < 2) {
+    pageRanges = true;
     marks = [
       for (var p = 0; p < pages.length; p += 10)
         PdfMark('Pages ${p + 1}–${math.min(p + 10, pages.length)}', p),
@@ -646,7 +648,9 @@ ImportedBook buildPdfBook(List<List<PdfLine>> rawPages, List<PdfMark> bookmarks,
     final words = paragraphs.fold(0, (n, t) => n + t.split(' ').length);
     chapters.add(ImportedChapter(start.title,
         paragraphs: paragraphs,
-        skippable: start.title == 'Front matter' || looksSkippable(start.title, words)));
+        skippable: start.title == 'Front matter' || looksSkippable(start.title, words),
+        // Page-range titles already say their page.
+        page: pageRanges ? null : start.page + 1));
   }
   return ImportedBook(title, author, chapters);
 }

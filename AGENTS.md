@@ -49,6 +49,7 @@ Reading pipeline:
 | `lib/books/` | `epub`, `pdf_book`, `importer` (isolate), `page_reader` (ML Kit / Claude OCR), `ocr_text`, `photo_book`. |
 | `lib/search/` | `book_search` (sources, `findBook`), `book_download`, `ai_web_search`. |
 | `lib/services/` | settings, voice service, playback log, share intents, background-play helpers. |
+| `lib/ui/book_index_screen.dart` | The first screen of every book kind (web, EPUB, PDF, photos): chapter index + Resume; reads a web novel's chapter list with loading/error/no-index states. Opening a book or chapter never plays (`autoplay: false`); only the reader's play does. See `docs/index-first-audit.md`. |
 | `lib/ui/` | One file per screen; `theme.dart`. |
 | `lib/bench/` | Voice benchmark used by Voice Lab. |
 | `android/app/src/main/kotlin/.../MainActivity.kt` | MethodChannels `audiobook/share` and `audiobook/system`. |
@@ -67,6 +68,7 @@ Reading pipeline:
 - `Platform.isAndroid` branches separate phone vs Windows behaviour. Keep Windows working.
 
 ## Rules and precautions
+0. **Index first, no surprise audio.** Every book opens on `BookIndexScreen`; code that enters the reader from a tap must use `autoplay: false` (`open`/`listenTo`). Only an explicit play (reader transport, lock screen) starts narration, and an already-playing chapter is left alone.
 1. **Bump `Library.audioFormat`** whenever text→utterance splitting, number/abbreviation expansion, loudness or pauses change; otherwise stale cached WAVs misalign with sentences. Old audio is deleted on mismatch.
 2. **`Book.fromJson`/`toJson` must stay backward compatible** with shelves from older versions (`test/library_compat_test.dart` guards 0.4.0). New `BookKind` values or fields need defaults.
 3. **One `AudioPlayer` only** (just_audio_background limitation). Don't create a second.
