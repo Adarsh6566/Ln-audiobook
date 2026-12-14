@@ -20,6 +20,7 @@ class SentenceParagraph extends StatelessWidget {
   final TextStyle heading;
   final bool isHeading;
   final VoidCallback onTap;
+  final TextAlign textAlign;
 
   const SentenceParagraph({
     super.key,
@@ -31,6 +32,7 @@ class SentenceParagraph extends StatelessWidget {
     required this.heading,
     required this.isHeading,
     required this.onTap,
+    this.textAlign = TextAlign.start,
   });
 
   @override
@@ -73,6 +75,7 @@ class SentenceParagraph extends StatelessWidget {
           onTap: onTap,
           child: Text.rich(
             TextSpan(style: isHeading ? heading : base, children: spans),
+            textAlign: isHeading ? TextAlign.start : textAlign,
           ),
         ),
       ),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../library/library.dart';
+import '../reader/custom_fonts.dart';
 import '../reader/reader_controller.dart';
 import '../reader/utterances.dart';
 import '../services/app_services.dart';
@@ -12,6 +13,7 @@ import '../text/sentences.dart';
 import '../text/telugu.dart';
 import 'chapter_status.dart';
 import 'playback_log_screen.dart';
+import 'reader_typography.dart';
 import 'theme.dart';
 import 'voice_lab_screen.dart';
 import 'widgets/sentence_text.dart';
@@ -76,7 +78,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
   Widget build(BuildContext context) {
     // The text size changes from the menu: redraw the chapter when it does.
     return ListenableBuilder(
-      listenable: AppServices.instance.settings,
+      listenable: Listenable.merge(
+          [AppServices.instance.settings, AppServices.instance.fonts]),
       builder: (context, _) => _keyboardShortcuts(),
     );
   }
@@ -423,23 +426,31 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   Widget _chapterText(
       BuildContext context, LoadedChapter ch, Color textColor) {
-    final settings = AppServices.instance.settings;
+    final services = AppServices.instance;
+    final settings = services.settings;
     final theme = Theme.of(context);
-    final size = settings.textSize;
-    final family = readerFamilyFor(settings.readerFont);
+    final typo = ReaderTypography.from(settings, services.fonts);
+    // An imported face is registered once; until it is ready (or if it
+    // fails) the default face is drawn, and the screen redraws on arrival.
+    final fontId = customFontId(settings.readerFont);
+    if (fontId.isNotEmpty) services.fonts.ensureLoaded(fontId);
+    final size = typo.size;
     // Line spacing is a pure display multiplier on the style height, so it
     // never touches the cached audio.
     TextStyle spaced(TextStyle s) =>
-        s.copyWith(height: (s.height ?? 1.55) * settings.lineSpacing);
+        s.copyWith(height: (s.height ?? 1.55) * typo.lineSpacing);
     final base = reading(theme.textTheme.bodyLarge,
-            family: family, size: size)
+            family: typo.family, size: size)
         .copyWith(color: textColor);
     final heading =
         display(base, size: size + 6, height: 1.3).copyWith(color: textColor);
+    // Headings keep the chosen face too, with the same glyph fallbacks.
+    final headingStyle = typo.isCustom
+        ? heading.copyWith(
+            fontFamily: typo.family, fontFamilyFallback: readingFallback)
+        : heading;
     final current = _reader.sentence;
-    // Wide margins double the side padding; on wide screens the measure is
-    // also capped at ~62 characters (average glyph ≈ 0.5 × font size).
-    final horizontal = settings.wideMargins ? 48.0 : 24.0;
+    final horizontal = typo.marginDp;
     final content = SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(horizontal, 20, horizontal, 40),
       child: Column(
@@ -448,7 +459,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           for (final (pi, para) in ch.paragraphs.indexed)
             Padding(
               key: _paragraphKeys.putIfAbsent(pi, GlobalKey.new),
-              padding: EdgeInsets.only(bottom: pi == 0 ? 22 : 16),
+              padding: EdgeInsets.only(bottom: typo.gapAfter(pi)),
               child: para.isSceneBreak
                   ? Center(
                       child: Text('✦  ✦  ✦',
@@ -461,8 +472,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       utteranceOf: (si) => ch.utteranceAt(pi, si),
                       currentUtterance: current,
                       base: spaced(_teluguAware(base, para)),
-                      heading: spaced(_teluguAware(heading, para)),
+                      heading: spaced(_teluguAware(headingStyle, para)),
                       isHeading: pi == 0,
+                      textAlign: typo.align,
                       onTap: () {
                         HapticFeedback.selectionClick();
                         _reader.jumpTo(ch.index, ch.paragraphStarts[pi]);
@@ -478,16 +490,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
         ],
       ),
     );
-    if (settings.wideMargins &&
-        MediaQuery.sizeOf(context).width >= 840) {
-      return Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: size * 31),
-          child: content,
-        ),
-      );
-    }
-    return content;
+    // On a wide window the column keeps a comfortable line length.
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: typo.maxWidth + 2 * horizontal),
+        child: content,
+      ),
+    );
   }
 
   /// Telugu paragraphs get taller lines and a touch more size so mixed
