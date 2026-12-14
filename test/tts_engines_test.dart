@@ -98,23 +98,25 @@ void main() {
       expect(all.length, voiceCatalog.length);
     });
 
-    test('Pocket is hidden: no catalog voice and no group', () {
-      expect(pocketVoicesEnabled, isFalse);
-      expect(VoiceEngine.pocket.shown, isFalse);
+    test('Pocket has no preset voice and its group appears only with clones',
+        () {
+      expect(pocketVoicesEnabled, isTrue);
       expect(voiceCatalog.any((v) => v.pack.model == VoiceModel.pocket), isFalse);
-    });
-
-    test('a hidden engine\'s voice stays visible while it is the active one', () {
-      final pocketVoice = Voice(
-        id: 'pocket-x',
-        name: 'X',
+      expect(groupByEngine(voiceCatalog).any((g) => g.$1 == VoiceEngine.pocket),
+          isFalse);
+      final clone = Voice(
+        id: 'clone-abc12345-0123456789ab',
+        name: 'Mum',
         description: '',
-        pack: const VoicePack(id: 'pocket-pack', model: VoiceModel.pocket, sizeMb: 1),
+        pack: pocketPack,
+        referencePath: 'x.wav',
       );
-      final hidden = groupByEngine([...voiceCatalog, pocketVoice]);
-      expect(hidden.any((g) => g.$1 == VoiceEngine.pocket), isFalse);
-      final kept = groupByEngine([...voiceCatalog, pocketVoice], keep: 'pocket-x');
-      expect(kept.any((g) => g.$1 == VoiceEngine.pocket), isTrue);
+      final groups = groupByEngine([...voiceCatalog, clone]);
+      expect(groups.last.$1, VoiceEngine.pocket);
+      expect(groups.last.$2.single.name, 'Mum');
+      // Existing groups and their order are untouched.
+      expect([for (final g in groups.take(groups.length - 1)) g.$1],
+          [for (final g in groupByEngine(voiceCatalog)) g.$1]);
     });
 
     test('language names', () {

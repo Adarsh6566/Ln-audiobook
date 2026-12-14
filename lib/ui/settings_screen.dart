@@ -12,6 +12,7 @@ import 'playback_log_screen.dart';
 import 'theme.dart';
 import 'stats_screen.dart';
 import 'trash_screen.dart';
+import 'voice_cloning_screen.dart';
 import 'voice_lab_screen.dart';
 import 'voices_screen.dart';
 import 'widgets/app_nav.dart';
@@ -132,7 +133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return AppNav(
       appBar: AppBar(title: const Text('Settings')),
       body: ListenableBuilder(
-        listenable: Listenable.merge([_s.settings, _s.voice]),
+        listenable: Listenable.merge([_s.settings, _s.voice, _s.clones]),
         builder: (context, _) {
           final speedValue = readerSpeeds.contains(_s.settings.speed)
               ? _s.settings.speed
@@ -466,6 +467,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: const Text(
                     'Download, delete or add voices; pick the narrator'),
                 onTap: () => _open(const VoicesScreen()),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.mic_none_rounded),
+                title: const Text('Voice cloning'),
+                subtitle: Text(_s.clones.profiles.isEmpty
+                    ? 'Make a narrator from your own recording'
+                    : '${_s.clones.profiles.length} cloned '
+                        '${_s.clones.profiles.length == 1 ? 'voice' : 'voices'}'),
+                onTap: () => _open(VoiceCloningScreen()),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
