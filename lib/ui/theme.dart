@@ -89,6 +89,19 @@ TextStyle ui(TextStyle? base,
       height: height,
     );
 
+/// Used when the chosen face lacks a glyph (Telugu, symbols, punctuation):
+/// an imported font must never turn text into boxes. Literata covers Latin
+/// and common symbols; the platform serif and symbol fonts catch the rest.
+const readingFallback = [
+  teluguSerifFamily,
+  teluguSansFamily,
+  readingFamily,
+  'Segoe UI Symbol',
+  'Noto Sans Symbols',
+  'Georgia',
+  'serif',
+];
+
 /// Reading body. Telugu gets 1.8 line height and +1 sp via [telugu].
 TextStyle reading(TextStyle? base,
         {required String family,
@@ -97,8 +110,7 @@ TextStyle reading(TextStyle? base,
         bool telugu = false}) =>
     (base ?? const TextStyle()).copyWith(
       fontFamily: family,
-      fontFamilyFallback:
-          const [teluguSerifFamily, teluguSansFamily, 'Georgia', 'serif'],
+      fontFamilyFallback: readingFallback,
       fontSize: (size ?? 19) + (telugu ? 1 : 0),
       height: height ?? (telugu ? 1.8 : 1.55),
     );

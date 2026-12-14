@@ -5,6 +5,22 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### Changed: reading screen
+- Quieter, flatter look: no gradient fade over the text, no shadow on the transport sheet, a hairline edge instead; a quick fade between chapters (none with reduced motion).
+- Top bar is now close, title (book and chapter), Chapters, Text settings and a menu. "Aa" moved from the transport chips to the top bar.
+- Distraction-free mode (menu, "Focus" chip, or the F key; Esc leaves): hides the bars and transport, leaving a small play and exit pill. On Android it also hides the system bars.
+- Chapter list in the reader is the lazy, searchable list from the book screen (search, Go to…, Current, previous/next), opens scrolled to the current chapter, and sits over the reader so nothing changes until another chapter is picked. Previous/next chapter buttons also sit at the end of the chapter text.
+- Auto-scroll only moves the page when the spoken paragraph nears an edge (it used to re-centre on every paragraph), never while you are scrolling, and shows "Back to current" once you have scrolled away from the spoken text. Transport keeps a phone-like width on wide windows.
+- Unchanged: highlight, tap-to-jump, scrubber, speed, sleep timer, keyboard shortcuts, lock-screen and background playback, single audio player.
+- Awaiting device verification: distraction-free system bars, touch scrolling feel and the new top bar on an Android phone. The top bar, transport and focus pill are not covered by widget tests because they read the app-wide services singleton; the chapter text, follow and pill logic are (`chapter_view_test.dart`).
+
+### Added: reader fonts and typography
+- Import your own .ttf or .otf for the reading screen (Aa panel, or Settings → Reading → Imported fonts). The file is checked (header, table directory, required tables, 16 MB cap) before it is copied into the app's private folder; corrupt, truncated, .woff and .ttc files are refused with a plain message. Imported fonts show a preview, and can be selected, renamed or deleted; "Default" returns to the built-in face. Survives restarts. The font is used for chapter text and headings only; Telugu and symbols fall back to the bundled fonts, so they never show as boxes.
+- Text panel regrouped (Font, Size and spacing, Layout, Theme, Highlight): new paragraph spacing, four margin/reading-width levels, left or justified text, "Reset to defaults". Themes reuse the existing reader backgrounds (Paper, Night, Sepia, Sage, True Black).
+- New optional settings keys: `readerMargin`, `paragraphSpacing`, `textAlign`. Older `settings.json` files load unchanged (`wideMargins` maps onto the margin level). Imported fonts live in `fonts/` with their own `index.json`.
+- Display-only: sentence splitting, highlight positions and cached audio are untouched, so `Library.audioFormat` is not bumped.
+- Awaiting device verification: file picker and font rendering on an Android phone (unit and widget tests only).
+
 ## 0.6.0+15 — 2026-12-14
 
 ### Also in this release

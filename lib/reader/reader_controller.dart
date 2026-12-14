@@ -81,9 +81,15 @@ class ReaderController extends ChangeNotifier {
     this.onOpen,
     this.log = _ignore,
     this.retryWaits = const [
-      Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30),
-      Duration(minutes: 1), Duration(minutes: 1), Duration(minutes: 2),
-      Duration(minutes: 2), Duration(minutes: 4), Duration(minutes: 4),
+      Duration(seconds: 5),
+      Duration(seconds: 15),
+      Duration(seconds: 30),
+      Duration(minutes: 1),
+      Duration(minutes: 1),
+      Duration(minutes: 2),
+      Duration(minutes: 2),
+      Duration(minutes: 4),
+      Duration(minutes: 4),
     ],
   }) {
     _subs = [
@@ -161,9 +167,8 @@ class ReaderController extends ChangeNotifier {
   void _tickStats() {
     final st = stats;
     if (st == null) return;
-    final playing = status == ReaderStatus.reading &&
-        out.playing &&
-        !out.isCompleted;
+    final playing =
+        status == ReaderStatus.reading && out.playing && !out.isCompleted;
     st.tick(DateTime.now(), playing: playing);
     _flushStats();
   }
@@ -173,11 +178,15 @@ class ReaderController extends ChangeNotifier {
     if (st == null) return;
     final now = DateTime.now();
     final last = _statsSavedAt;
-    if (!force && last != null && now.difference(last) < const Duration(seconds: 30)) {
+    if (!force &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 30)) {
       return;
     }
     _statsSavedAt = now;
-    unawaited(st.save().catchError((Object e) => log('Could not save stats: $e')));
+    unawaited(
+      st.save().catchError((Object e) => log('Could not save stats: $e')),
+    );
   }
 
   /// When playback ran out of audio and started waiting for the voice.
@@ -225,10 +234,10 @@ class ReaderController extends ChangeNotifier {
   /// Audio is playing, or about to be (the first sentences are being made,
   /// or the voice is catching up): switching now would cut it off.
   bool get isRunning => switch (status) {
-        ReaderStatus.preparing || ReaderStatus.waiting => true,
-        ReaderStatus.reading => out.playing && !out.isCompleted,
-        _ => false,
-      };
+    ReaderStatus.preparing || ReaderStatus.waiting => true,
+    ReaderStatus.reading => out.playing && !out.isCompleted,
+    _ => false,
+  };
 
   /// [chapterIndex] of [b] is the chapter loaded in the player.
   bool isCurrent(Book b, int chapterIndex) =>
@@ -256,7 +265,8 @@ class ReaderController extends ChangeNotifier {
   /// target is already generated.
   Future<void> jumpTo(int chapterIndex, int sentenceIndex) async {
     final i = _queue.indexWhere(
-        (q) => q.chapter == chapterIndex && q.sentence == sentenceIndex);
+      (q) => q.chapter == chapterIndex && q.sentence == sentenceIndex,
+    );
     if (i >= 0) {
       try {
         await out.playFrom(i);
@@ -304,7 +314,11 @@ class ReaderController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
-    log(out.playing && !out.isCompleted ? 'You pressed pause' : 'You pressed play');
+    log(
+      out.playing && !out.isCompleted
+          ? 'You pressed pause'
+          : 'You pressed play',
+    );
     if (out.playing && !out.isCompleted) {
       await out.pause();
       await savePosition();
@@ -329,7 +343,9 @@ class ReaderController extends ChangeNotifier {
     await library.save();
     // Switched on after reading stopped at a chapter end: carry on.
     if (value && _producerDone && _queue.isNotEmpty) {
-      unawaited(_produce(_generation, _queue.last.chapter + 1, 0, first: false));
+      unawaited(
+        _produce(_generation, _queue.last.chapter + 1, 0, first: false),
+      );
     }
     notifyListeners();
   }
@@ -374,8 +390,10 @@ class ReaderController extends ChangeNotifier {
     final since = _idleSince ??= DateTime.now();
     if (DateTime.now().difference(since) < idleRelease) return;
     _idleSince = null;
-    log('Paused for ${idleRelease.inMinutes} min: closed the player '
-        '(play carries on from the same sentence)');
+    log(
+      'Paused for ${idleRelease.inMinutes} min: closed the player '
+      '(play carries on from the same sentence)',
+    );
     unawaited(() async {
       await savePosition();
       _generation++;
@@ -400,8 +418,13 @@ class ReaderController extends ChangeNotifier {
     unawaited(_produce(gen, ch, s, first: true, autoplay: autoplay));
   }
 
-  Future<void> _produce(int gen, int ch, int s,
-      {required bool first, bool autoplay = true}) async {
+  Future<void> _produce(
+    int gen,
+    int ch,
+    int s, {
+    required bool first,
+    bool autoplay = true,
+  }) async {
     _producerDone = false;
     _producerFailed = false;
     try {
@@ -475,9 +498,9 @@ class ReaderController extends ChangeNotifier {
       _producerDone = true;
       _producerFailed = true;
       // Audio already queued keeps playing; the error shows when it runs out.
-      _setStatus(_queue.isEmpty || out.isCompleted
-          ? ReaderStatus.error
-          : status);
+      _setStatus(
+        _queue.isEmpty || out.isCompleted ? ReaderStatus.error : status,
+      );
       return;
     }
     if (gen != _generation) return;
@@ -540,7 +563,11 @@ class ReaderController extends ChangeNotifier {
 
   /// Generates sentence [i] unless its file is already on disk; returns
   /// its length in seconds.
-  Future<double> _ensureAudio(SpeechSynth synth, LoadedChapter ch, int i) async {
+  Future<double> _ensureAudio(
+    SpeechSynth synth,
+    LoadedChapter ch,
+    int i,
+  ) async {
     final file = library.audioFile(book!, ch.index, i);
     if (await file.exists()) {
       final bytes = await file.length();
@@ -555,7 +582,9 @@ class ReaderController extends ChangeNotifier {
       // One sentence the voice can't say must not end reading: it is
       // skipped. A voice that fails every time is a real error, though.
       if (++_synthFailures >= 3) rethrow;
-      log('The voice could not say sentence ${i + 1} of “${ch.title}” ($e): skipped');
+      log(
+        'The voice could not say sentence ${i + 1} of “${ch.title}” ($e): skipped',
+      );
       result = SynthResult(Float32List(0), synth.sampleRate, Duration.zero);
     }
     _noteSpeed(result);
@@ -586,9 +615,14 @@ class ReaderController extends ChangeNotifier {
   /// network. A failure here is fine: it is fetched again when needed.
   void _fetchEarly(Book b, int index) {
     if (b.kind != BookKind.web || !b.continuous) return;
-    _text(b, index).then((_) {}, onError: (Object e) {
-      log('Fetching the next chapter early failed ($e); will retry when needed');
-    });
+    _text(b, index).then(
+      (_) {},
+      onError: (Object e) {
+        log(
+          'Fetching the next chapter early failed ($e); will retry when needed',
+        );
+      },
+    );
   }
 
   /// Runs [op] again after a wait when it fails for a reason that may pass
@@ -596,7 +630,7 @@ class ReaderController extends ChangeNotifier {
   /// an app's network for minutes, and one failed download must not end
   /// reading for good. Gives up after about a quarter of an hour.
   Future<T> _retrying<T>(int gen, String what, Future<T> Function() op) async {
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       try {
         return await op();
       } catch (e) {
@@ -635,8 +669,10 @@ class ReaderController extends ChangeNotifier {
     _madeSeconds += r.audioSeconds;
     if (_made < 25) return;
     final speed = _madeSeconds / (_spent == 0 ? 1e-6 : _spent);
-    log('Voice speed: ${speed.toStringAsFixed(1)}× real time '
-        '($_made sentences, ${_secondsAhead().round()} s ready ahead)');
+    log(
+      'Voice speed: ${speed.toStringAsFixed(1)}× real time '
+      '($_made sentences, ${_secondsAhead().round()} s ready ahead)',
+    );
     _made = 0;
     _spent = 0;
     _madeSeconds = 0;
@@ -681,8 +717,9 @@ class ReaderController extends ChangeNotifier {
       }
       final loaded = _chapters[q.chapter];
       if (loaded != null) chapter = loaded;
-      unawaited(library.pruneAudio(b,
-          keepFrom: q.chapter - 1, keepTo: q.chapter + 3));
+      unawaited(
+        library.pruneAudio(b, keepFrom: q.chapter - 1, keepTo: q.chapter + 3),
+      );
     }
     sentence = q.sentence;
     b.chapterIndex = q.chapter;
@@ -726,8 +763,7 @@ class ReaderController extends ChangeNotifier {
       _flushStats(force: true);
     }
     if (_producerDone) {
-      _setStatus(
-          _producerFailed ? ReaderStatus.error : ReaderStatus.finished);
+      _setStatus(_producerFailed ? ReaderStatus.error : ReaderStatus.finished);
     } else {
       _setStatus(ReaderStatus.waiting);
     }
@@ -747,7 +783,8 @@ class ReaderController extends ChangeNotifier {
       final line = switch (s) {
         ReaderStatus.waiting => 'Ran out of audio$where: waiting for the voice',
         ReaderStatus.error => 'Stopped by an error$where: $message',
-        ReaderStatus.finished => 'Finished$where${message == null ? '' : ': $message'}',
+        ReaderStatus.finished =>
+          'Finished$where${message == null ? '' : ': $message'}',
         // "The voice caught up" already says so.
         ReaderStatus.reading when status == ReaderStatus.waiting => null,
         _ => 'Status: ${s.name}$where',
@@ -770,6 +807,7 @@ class ReaderController extends ChangeNotifier {
   }
 
   @visibleForTesting
-  List<(int, int)> get queued =>
-      [for (final q in _queue) (q.chapter, q.sentence)];
+  List<(int, int)> get queued => [
+    for (final q in _queue) (q.chapter, q.sentence),
+  ];
 }
