@@ -1,7 +1,7 @@
 name: audiobook
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.7.0+16
+version: 0.7.1+17
 
 environment:
   sdk: ^3.13.4
@@ -15,6 +15,9 @@ dependencies:
     sdk: flutter
   flutter_inappwebview: 6.2.0-beta.3
   flutter_secure_storage: ^11.2.0
+  # Pure-Dart MP3 decoder for voice-cloning samples (MPEG-1 Layer III only;
+  # see lib/audio/audio_decode.dart). Pinned: young, unmaintained-risk package.
+  glint_audio_pure: 0.7.0
   google_mlkit_text_recognition: ^1.0.2
   html: ^0.15.7
   http: ^1.6.0

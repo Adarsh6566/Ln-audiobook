@@ -32,7 +32,7 @@ class PickedClip {
 
 Future<PickedClip?> pickClipFromDevice() async {
   final picked = await FilePicker.pickFile(
-      type: FileType.custom, allowedExtensions: const ['wav']);
+      type: FileType.custom, allowedExtensions: const ['wav', 'mp3']);
   if (picked == null) return null;
   return PickedClip(picked.name, await picked.readAsBytes());
 }
@@ -425,8 +425,10 @@ class _ExplainerDialogState extends State<_ExplainerDialog> {
                 'reading (at least 3 seconds of speech; 8 or more is better).'),
             const Text('• A quiet room, no music or other voices, and not '
                 'too loud or distorted.'),
-            const Text('• A WAV file. MP3, M4A and other formats are not '
-                'supported yet; convert them to WAV first.'),
+            const Text('• A WAV or MP3 file (MP3 at 32, 44.1 or 48 kHz, which '
+                'is what nearly all recorders and phones make). M4A, AAC and '
+                'other formats are not supported yet; export those as MP3 or '
+                'WAV first.'),
             const SizedBox(height: 12),
             const Text('The app trims silence and evens out the level. The '
                 'recording stays on this device.'),
