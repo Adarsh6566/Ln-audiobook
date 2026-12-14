@@ -232,7 +232,9 @@ class Library extends ChangeNotifier {
   /// made the old way no longer lines up with the sentences, so it goes.
   // 3: abbreviations spelled out ("Mister Fool"), so their audio changed.
   // 4: numbers spelled out, and every sentence brought to a louder level.
-  static const audioFormat = 4;
+  // 5: zero-width junk and host+call-to-action watermark sentences removed
+  // before splitting (text/clean_doc.dart).
+  static const audioFormat = 5;
 
   File get _audioFormatFile => File(p.join(root.path, 'audio', 'format'));
 

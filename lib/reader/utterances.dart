@@ -2,6 +2,7 @@
 /// the pause that follows it and the paragraph it belongs to (for display).
 library;
 
+import '../text/clean_doc.dart';
 import '../text/sentences.dart';
 import '../web/chapter_extractor.dart';
 
@@ -39,7 +40,7 @@ class LoadedChapter {
   String get title => source.title;
 
   factory LoadedChapter.build(int index, ExtractedChapter source) {
-    var paragraphs = splitIntoParagraphs(source.paragraphs.join('\n'));
+    var paragraphs = splitIntoParagraphs(cleanParagraphs(source.paragraphs).join('\n'));
     // Announce the chapter unless the text already opens with its heading.
     final opening = paragraphs.isEmpty || paragraphs.first.isSceneBreak
         ? ''
