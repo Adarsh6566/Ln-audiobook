@@ -196,21 +196,27 @@ class ChapterIndexListState extends State<ChapterIndexList> {
             icon: const Icon(Icons.skip_previous),
             onPressed: current > 0 ? () => widget.onOpen(current - 1) : null,
           ),
+          // Always one row: a Wrap dropped "Current" under "Go to…" on phones
+          // once the arrows took their share. Equal halves, labels shrink
+          // rather than wrap or clip on very narrow windows.
           Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              children: [
-                OutlinedButton.icon(
+            child: Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
                     onPressed: _goTo,
                     icon: const Icon(Icons.pin_outlined),
-                    label: const Text('Go to…')),
-                OutlinedButton.icon(
+                    label: const FittedBox(
+                        fit: BoxFit.scaleDown, child: Text('Go to…'))),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
                     onPressed: () => scrollToChapter(current),
                     icon: const Icon(Icons.my_location),
-                    label: const Text('Current')),
-              ],
-            ),
+                    label: const FittedBox(
+                        fit: BoxFit.scaleDown, child: Text('Current'))),
+              ),
+            ]),
           ),
           IconButton(
             tooltip: 'Next chapter',
