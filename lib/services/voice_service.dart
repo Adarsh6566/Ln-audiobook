@@ -6,6 +6,7 @@ library;
 import 'package:flutter/foundation.dart';
 
 import '../tts/tts_engine.dart';
+import '../tts/voice_catalog.dart' show pocketPack;
 import '../tts/voice_pack.dart';
 import 'settings.dart';
 
@@ -63,30 +64,64 @@ class VoiceService extends ChangeNotifier {
   /// Disk used by an installed voice's download (0 when not installed).
   Future<int> bytesOn(Voice v) => store.installedBytes(v.pack);
 
+  /// Every distinct download the app knows of: the voices' packs, plus the
+  /// cloning model (which has no voice of its own until one is made).
+  List<VoicePack> get _packs => {
+        for (final v in settings.allVoices) v.pack.id: v.pack,
+        pocketPack.id: pocketPack,
+      }.values.toList();
+
   /// Disk used by every installed voice download (each pack counted once,
   /// so Sam and Ava do not count twice) plus the shared pronunciation data.
   Future<int> downloadsBytes() async {
     var total = await store.sharedEspeakBytes();
-    final seen = <String>{};
-    for (final v in settings.allVoices) {
-      if (_installed.contains(v.pack.id) && seen.add(v.pack.id)) {
-        total += await store.installedBytes(v.pack);
-      }
+    for (final pack in _packs) {
+      if (_installed.contains(pack.id)) total += await store.installedBytes(pack);
     }
     return total;
   }
 
   /// How many distinct downloads are installed.
-  int get installedPackCount => {
-        for (final v in settings.allVoices)
-          if (_installed.contains(v.pack.id)) v.pack.id
-      }.length;
+  int get installedPackCount =>
+      _packs.where((p) => _installed.contains(p.id)).length;
 
   Future<void> init() async {
-    for (final v in settings.allVoices) {
-      if (await store.isInstalled(v.pack)) _installed.add(v.pack.id);
+    for (final pack in _packs) {
+      if (await store.isInstalled(pack)) _installed.add(pack.id);
     }
     notifyListeners();
+  }
+
+  /// The cloning model (Pocket TTS), shared by every cloned voice.
+  bool get cloneModelInstalled => _installed.contains(pocketPack.id);
+
+  /// Stands in for the model's own download: it has no voice until one is
+  /// cloned, but the installer works on a voice's pack.
+  static const _cloneModel = Voice(
+      id: 'pocket-model',
+      name: 'Voice cloning model',
+      description: '',
+      pack: pocketPack,
+      phoneChecked: false);
+
+  Future<void> installCloneModel() => install(_cloneModel);
+
+  Future<void> removeCloneModel() => remove(_cloneModel);
+
+  /// Speaks [text] once with [v] on a throwaway engine, for the "try this
+  /// voice" button. The running engine is stopped first (one model in
+  /// memory at a time) and restarts on demand afterwards.
+  Future<SynthResult> synthesizePreview(Voice v, String text) async {
+    if (!isInstalled(v)) {
+      throw StateError('Download the voice cloning model first.');
+    }
+    _stopEngine();
+    final e = await TtsEngine.start(await store.locate(v), numThreads: threads);
+    try {
+      return await e.synthesize(text);
+    } finally {
+      e.dispose();
+    }
   }
 
   /// Installs the selected voice (or [v]). Concurrent calls for the same
@@ -140,7 +175,7 @@ class VoiceService extends ChangeNotifier {
   }
 
   Future<void> remove(Voice v) async {
-    if (_engineVoiceId == v.id) _stopEngine();
+    if (_engineVoiceId == v.id || voice.pack.id == v.pack.id) _stopEngine();
     // Stop a concurrent install of the same pack first: otherwise it
     // would recreate the marker after this delete and look installed.
     // Waiting for the abort also closes the install's open files first,

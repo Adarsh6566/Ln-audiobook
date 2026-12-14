@@ -22,6 +22,8 @@ import '../web/chapter_extractor.dart';
 import '../web/page_fetcher.dart';
 import '../web/toc_discoverer.dart';
 import '../web/site_recipes.dart';
+import '../tts/clone_profiles.dart';
+import 'clone_service.dart';
 import 'listening_stats.dart';
 import 'playback_log.dart';
 import 'settings.dart';
@@ -41,13 +43,14 @@ class AppServices {
   final ReaderController reader;
   final PlaybackLog playbackLog;
   final ListeningStats stats;
+  final CloneService clones;
 
   /// Fonts imported for the reading screen.
   final CustomFontStore fonts;
 
   AppServices._(this.settings, this.voice, this.library, this.recipes,
       this.fetcher, this.player, this.reader, this.playbackLog, this.stats,
-      this.fonts);
+      this.fonts, this.clones);
 
   /// Speed in force: the open book's own, else the app-wide default.
   double get speed => reader.book?.speed ?? settings.speed;
@@ -88,6 +91,12 @@ class AppServices {
         VoiceStore.at(Directory(p.join(support.path, 'voices')),
             installEspeak: _installEspeak),
         settings);
+    // Cloned voices must be known before the selected voice is resolved.
+    final clones = CloneService(
+        CloneProfileStore(Directory(p.join(support.path, 'voice_clones'))),
+        settings,
+        voice);
+    await clones.reload();
     await voice.init();
     voice.prewarm();
     final library = await Library.open(Directory(p.join(support.path, 'library')));
@@ -138,7 +147,7 @@ class AppServices {
       ),
     );
     services = AppServices._(settings, voice, library, recipes, fetcher,
-        player, reader, playbackLog, stats, fonts);
+        player, reader, playbackLog, stats, fonts, clones);
     instance = services;
   }
 

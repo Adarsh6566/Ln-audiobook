@@ -9,13 +9,12 @@ import 'voice_pack.dart';
 
 enum VoiceEngine { piper, kitten, kokoro, supertonic, pocket }
 
-/// Pocket TTS runs (verified on Windows with sherpa_onnx 1.13.8) but every
-/// Pocket voice is a clone of a reference clip, and the model has no default
-/// voice: without a clip sherpa-onnx rejects the request. The only clips
-/// available are test recordings whose licence has not been assessed, and
-/// nothing has been checked on a phone. So no Pocket voice is offered and
-/// the group stays hidden. See docs/tts-engines.md.
-const pocketVoicesEnabled = false;
+/// Pocket TTS has no voices of its own: it speaks in the voice of a
+/// reference clip. So the group lists only the voices the user cloned from
+/// their own recordings (voice cloning, docs/voice-cloning.md) and is empty,
+/// and so left out of the list, until they make one. The group's presence
+/// does not depend on this flag being true for a particular user.
+const pocketVoicesEnabled = true;
 
 extension VoiceEngineInfo on VoiceEngine {
   String get label => switch (this) {
@@ -33,7 +32,8 @@ extension VoiceEngineInfo on VoiceEngine {
         VoiceEngine.kokoro => 'More expressive. Larger, slower to start.',
         VoiceEngine.supertonic => 'Natural sounding and fast. One download, '
             'two voices.',
-        VoiceEngine.pocket => 'Voice cloning from a sample clip.',
+        VoiceEngine.pocket => 'Your own cloned voices, made on this device from '
+            'a recording. English only.',
       };
 
   /// Whether the engine appears in the voice list.

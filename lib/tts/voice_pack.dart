@@ -94,6 +94,11 @@ class Voice {
   /// is imitated. Null for every other model.
   final String? referenceFile;
 
+  /// Pocket: absolute path of a clip kept outside the pack, for voices
+  /// cloned from the user's own recording (see clone_profiles.dart). Wins
+  /// over [referenceFile].
+  final String? referencePath;
+
   /// False until the voice has been heard on a real phone. It was verified
   /// on Windows (a real synthesis ran) but not yet on Android, so the
   /// picker says so on phones. Existing voices are known to work there.
@@ -110,6 +115,7 @@ class Voice {
     this.steps = 5,
     this.lang = 'en',
     this.referenceFile,
+    this.referencePath,
     this.phoneChecked = true,
   });
 }
@@ -612,7 +618,14 @@ class VoiceStore {
         // voice names is looked up inside the pack (curated voices ship
         // as plain files in the repo); none = the model's own default.
         final ref = voice.referenceFile;
-        if (ref != null) {
+        final own = voice.referencePath;
+        if (own != null) {
+          if (!await File(own).exists()) {
+            throw StateError('The voice sample for ${voice.name} is missing. '
+                'Delete this voice and create it again.');
+          }
+          paths['reference'] = own;
+        } else if (ref != null) {
           paths['reference'] = find((n) => n == ref, 'reference clip $ref');
         }
     }
