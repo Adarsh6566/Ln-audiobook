@@ -254,17 +254,34 @@ void _workerMain(SendPort toMain) {
           final cloned = model == VoiceModel.pocket;
           final spoken =
               cloned ? closeSentence(msg['text'] as String) : msg['text'] as String;
-          final audio = tts!.generateWithConfig(
-            text: spoken,
-            config: sherpa_onnx.OfflineTtsGenerationConfig(
-              sid: msg['sid'] as int,
-              speed: msg['speed'] as double,
-              numSteps: (tuning['steps'] ?? 5).toInt(),
-              referenceAudio: reference,
-              referenceSampleRate: referenceRate,
-              extra: model == VoiceModel.supertonic ? const {'lang': 'en'} : const {},
-            ),
-          );
+          sherpa_onnx.GeneratedAudio generate() => tts!.generateWithConfig(
+                text: spoken,
+                config: sherpa_onnx.OfflineTtsGenerationConfig(
+                  sid: msg['sid'] as int,
+                  speed: msg['speed'] as double,
+                  numSteps: (tuning['steps'] ?? 5).toInt(),
+                  referenceAudio: reference,
+                  referenceSampleRate: referenceRate,
+                  extra: switch (model) {
+                    VoiceModel.supertonic => const {'lang': 'en'},
+                    // Bounds a runaway to a few seconds of work.
+                    VoiceModel.pocket => {'max_frames': frameCap(spoken)},
+                    _ => const {},
+                  },
+                ),
+              );
+          var audio = generate();
+          if (cloned) {
+            // A line that ran away or came back silent is generated again
+            // (the model samples, so the next try differs).
+            for (var attempt = 1;
+                attempt < cloneAttempts &&
+                    judgeCloneOutput(audio.samples, audio.sampleRate, spoken) !=
+                        CloneVerdict.ok;
+                attempt++) {
+              audio = generate();
+            }
+          }
           watch.stop();
           final out = cloned
               ? capRunaway(Float32List.fromList(audio.samples),

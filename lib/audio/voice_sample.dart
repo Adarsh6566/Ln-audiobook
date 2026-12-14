@@ -13,6 +13,8 @@ library;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'denoise.dart';
+
 /// Rate the clip is stored at: Pocket TTS works at 24 kHz.
 const sampleRateForCloning = 24000;
 
@@ -62,15 +64,34 @@ class DecodedAudio {
   int get frames => samples.length ~/ channels;
   double get seconds => frames / sampleRate;
 
+  /// The channels averaged, unless that loses the voice: channels that are
+  /// partly out of phase (two microphones a little apart, a phase-inverted
+  /// export) cancel when summed and leave a thin, comb-filtered voice. If the
+  /// mix is more than 6 dB below the loudest single channel, that channel is
+  /// used on its own instead.
   Float32List get mono {
     if (channels == 1) return samples;
     final out = Float32List(frames);
+    final energy = List<double>.filled(channels, 0);
+    var mixEnergy = 0.0;
     for (var i = 0; i < out.length; i++) {
       var sum = 0.0;
       for (var c = 0; c < channels; c++) {
-        sum += samples[i * channels + c];
+        final v = samples[i * channels + c];
+        sum += v;
+        energy[c] += v * v;
       }
       out[i] = sum / channels;
+      mixEnergy += out[i] * out[i];
+    }
+    var loud = 0;
+    for (var c = 1; c < channels; c++) {
+      if (energy[c] > energy[loud]) loud = c;
+    }
+    // 6 dB = a quarter of the energy.
+    if (mixEnergy >= energy[loud] * 0.25) return out;
+    for (var i = 0; i < out.length; i++) {
+      out[i] = samples[i * channels + loud];
     }
     return out;
   }
@@ -339,8 +360,11 @@ class PreparedSample {
 /// Mono, resampled, DC-free, silence trimmed (with a short margin), capped
 /// at [maxClipSeconds] and levelled. Throws [VoiceSampleError] if nothing
 /// speech-like remains.
-PreparedSample prepare(DecodedAudio audio) {
+PreparedSample prepare(DecodedAudio audio, {bool denoise = true}) {
   var x = resample(audio.mono, audio.sampleRate, sampleRateForCloning);
+  // The cloned voice copies the reference's background noise (measured,
+  // see audio/denoise.dart): reduce steady noise unless the clip is clean.
+  if (denoise && _noiseDb(x) < cleanEnoughDb) x = reduceNoise(x);
   // DC offset would skew the level and add a click at the clip edges.
   var mean = 0.0;
   for (final v in x) {
@@ -394,6 +418,14 @@ PreparedSample prepare(DecodedAudio audio) {
     clip[i] = q / 32768;
   }
   return PreparedSample(clip, sampleRateForCloning, hashSamples(clip));
+}
+
+/// Clips cleaner than this (loud speech over background, dB) are left alone.
+const cleanEnoughDb = 25.0;
+
+double _noiseDb(Float32List x) {
+  final lv = _levels(_frameRms(x, sampleRateForCloning));
+  return lv.floor <= 1e-6 ? 90 : 20 * math.log(lv.loud / lv.floor) / math.ln10;
 }
 
 /// Linear-phase windowed-sinc resampler. Low-passes below the lower of the

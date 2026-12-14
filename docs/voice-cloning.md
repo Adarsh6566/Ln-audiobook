@@ -88,3 +88,70 @@ The package decodes **MPEG-1 Layer III only** and silently skips every other fra
 
 ### Awaiting device verification
 Everything on a phone: picking an MP3 from Android storage (the picker filter now lists `wav`, `mp3`; content-URI reads were already used for WAV), the pure-Dart decode time and peak memory of a 5-minute stereo file on a mid-range phone, and a cloned voice from an MP3 speaking. Not checked here: MP3s with a partial first frame from streaming rips, variable-bit-rate files with a broken Xing header, free-format MP3, and listening to the result.
+
+## Garbled cloned narration: investigation and fixes (2026-12-15, branch `claude/nervous-swirles-fdb2c0`)
+
+The user heard garbled, unclear narration from a cloned voice on an Android phone. **I cannot listen and have no phone here; nothing below says the output now sounds natural.** What follows is what was measured on this Windows PC, which defects it found, what was changed, and what still needs ears.
+
+**Honest summary.** With clean references (Alan and Norman, and a clean human studio clip) the Windows pipeline produced intelligible speech: Whisper-tiny word error rate on lines over 20 characters was 7.5 % (Alan clone) and 10 % (Norman clone), against 4 % and 11 % for the same two voices spoken by Piper itself. So no stage was broken outright on Windows. The defects found are real but smaller than "garbled", and none is specific to Android. I **could not reproduce the garbling** and I **cannot name the cause on the phone**. Not ruled out and not measurable here: Android arm64 numerics of the int8 Pocket model, the phone's decode of the WAV, and the user's actual recording (noisy, reverberant, MP3 compressed). The first of those would need a device run.
+
+### Harness
+`test/clone_quality_test.dart` (gated: `CLONE_QUALITY=<out dir>`, Pocket + Alan + Norman in `VOICE_TEST_DIR`; optional `CLONE_ASR=<Whisper tiny.en dir>`, `CLONE_HUMAN=<a human WAV>`). It runs sherpa directly so it can vary steps, temperature, reference rate and cap, records duration, level, clipping, spectral flatness, repeat score, longest gap and the recogniser's transcript for every line, and writes the WAVs for offline analysis. Pick an experiment with `--plain-name` (`base`, `human`, `steps`, `temp`, `refs`, `unpunctuated`, `short`, `extremes`, `frames`, `engine:`, `piper`). The metrics live in `lib/audio/speech_check.dart` (pure, unit-tested). Whisper tiny.en (`csukuangfj/sherpa-onnx-whisper-tiny.en`, int8, 103 MB) sits in `C:/Users/DELL/dev/test-assets/asr-whisper-tiny-en`, outside the repo; it was downloaded for this measurement only. A streaming zipformer recogniser was tried first and discarded: it dropped the first word of Piper's own clean speech too, so its errors said nothing about Pocket. Whisper is a far better judge but still a small model: differences of a few points between runs of 12 lines are noise. References are made from Alan and Norman; the Kyutai `test_wavs/bria.wav` was used **only as a local measurement input** (a human recording), never shipped.
+
+### (a) Reference preparation (`prepare`, `resample`)
+| Check | Result |
+|---|---|
+| Real resampling, not a relabelled rate | 8, 16, 22.05, 44.1, 48 kHz → 24 kHz: output length exactly 48 000 samples for 2 s (ratio 1.000), 1 kHz tone comes out at 1000.1 Hz, level unchanged (rms 0.3535 = 0.5/√2). |
+| Aliasing | 15 kHz at 44.1 kHz comes out at −61 dB (not folded to 9 kHz); 13 kHz at 48 kHz (inside the transition band) −31 dB. |
+| Format Pocket expects | `readWave` gives mono Float32 in [−1, 1] and the rate from the WAV header (24 000, correct units, Hz); sherpa 1.13.8 resamples itself if it differs. `prepare` output: mono, 24 kHz, peak 0.708 (−3 dBFS), 16-bit grid, ≤ 20 s, fades at both ends. A 20 s clip printed no "only the first N seconds" warning. |
+| Reference length | 4, 8, 12 and 20 s clips of the same voice: WER on long lines 7.7 %, 5.4 %, 7.2 %, 6.0 % (all within noise). No length effect measured. |
+| **Stereo mixdown** (defect found, fixed) | Averaging channels cancels a voice whose channels are out of phase (two microphones, an inverted export): the clip came out silent. `DecodedAudio.mono` now falls back to the loudest channel when the average is more than 6 dB below it. Correlated stereo is unchanged. |
+| **Noise and room in the reference** (measured, partly fixed) | Pocket copies the acoustics of its reference. Hiss at 15 dB SNR raised the spectral flatness of every cloned sentence from 0.001 to 0.035 (35×), at 8 dB to 0.083 (80×); a synthetic 0.5 s room raised it to 0.02 and the word error rate on all lines from 9 to 18 % to 31 to 41 %. Noise reduction (`lib/audio/denoise.dart`, spectral subtraction, only when the clip's loud-to-floor ratio is under 25 dB) cut the carried-over hiss by 58 % (15 dB) and 74 % (8 dB); **word error rate did not improve measurably** (n = 12, within noise). Reverb is not reduced: an attempted echo detector (time for the level to fall 12 dB) was calibrated on one clip and failed on a second synthetic room, so it was dropped rather than shipped unreliable. |
+
+### (b) MP3 path
+Not done. There is no MP3 encoder on this PC and `pip install lameenc` was refused by the sandbox, so I could not make a *speech* MP3 from a known WAV, and could not compare a WAV reference with an MP3 reference of the same audio. What exists: the earlier session's LAME-encoded tone fixtures decode at 24 to 30 dB SNR against their source with the expected encoder delay, and decoded real MP3s have plausible level; that decoder has **not** been validated on speech with short blocks or joint stereo against an independent decoder. Needs: an encoded speech clip (or `tool/wav_to_mp3.py` where lameenc is installed) and `CLONE_MP3` in `clone_synthesis_test.dart`.
+
+### (c) Inference
+sherpa 1.13.8 generation config, as passed: `numSteps` 5 (sherpa's default; the Pocket tuning map has no override), `speed` 1.0, `referenceAudio` Float32 in [−1, 1], `referenceSampleRate` the file's real 24 000. The native library also reads `temperature`, `max_frames`, `frames_after_eos` and `max_reference_audio_len` from `extra` (found by reading the DLL; `max_frames` was verified to cap length). sherpa caches the voice embedding per reference (capacity 50), so the reference is encoded once, not per sentence (first sentence of a new reference costs about 0.7 s extra). The model samples, so identical calls differ.
+
+Whisper WER on the 9 lines over 20 characters, one voice, one run per setting:
+
+| Setting | WER | Note |
+|---|---|---|
+| `numSteps` 1 / 2 / 3 / 5 (default) / 8 / 12 | 7.0 / 4.6 / 4.5 / 7.5 / 7.0 / 12.4 % | No trend beyond noise; speed 216 to 256 ms of work per audio second. Unchanged. |
+| `temperature` 0.0 / 0.3 / 0.5 / 0.7 / 1.0 | 7.9 / 4.9 / 6.1 / 11.2 / 9.4 % | Lower may help; **n too small to change the default.** Candidate for a listening comparison. |
+
+**Rate of bad outputs.** Closed (full-stop) lines of 7 to 300 characters: no runaways in about 580 generations except one: `No.` (3 characters) once returned 38.4 s of audio in 4 tries (Whisper WER 7.0). Unpunctuated lines: 3 runaways in 48 (`Chapter three` 3.4 s twice, 27.8 s once); that is why the app closes sentences. The old guard then *cut* a runaway to `2 + 0.2 × chars` s: a 3 character line became 2.6 s of the first moments of babble, which was written to the cache and replayed forever.
+
+**One and two word lines are unreliable** (not a runaway, a wrong first word): `Oh, God.` and `Hello world.` were mis-heard in 11 of 25 runs each (heard as `So God`, `in the world`…); Piper control: 0 of 10 for both (`No.` is mis-heard by Whisper for both voices, so it says nothing). The app already never sends a sentence of two words or fewer alone (`speechUnits`), except a chapter heading; `Chapter three` was fine in 25 of 25. 3 to 6 word lines: 3 to 11 % bad. A higher merge threshold for clones would change `speechUnits` and `Library.audioFormat` for every voice, so it was **not done**; it is a candidate if listening shows short lines are the problem.
+
+### (d) Post-processing
+| Check | Result |
+|---|---|
+| Rate label | `TtsEngine` reports 24 000 from `tts.sampleRate` and every generation returned 24 000; `writeWav` writes the result's rate; tested (`test/wav_integrity_test.dart`): header rate 24 000, byte rate 48 000, mono, 16-bit. Not a pitch shift. |
+| **Limiter distortion** (defect found, fixed for clones only) | Pocket output peaks stand 15 dB above its average (rms −19.6 dB, peak 0.56). `normalizeLoudness` therefore needed +10 dB (mean gain 3.0 to 3.4) and pushed 11 % (Alan clone) to 21 % (Norman clone) of the samples into the limiter, by up to 9 dB, leaving the limited speech only 12.9 to 18.0 dB above its own distortion. Piper has the same issue (14.2 dB for Norman, 20.7 for Alan). With `fitPeaks` (gain held so the loudest 0.1 % of samples reach the −1 dB ceiling) the distortion was 26 to 28 dB below the speech, for a speech level 2 to 3 dB lower (−14.9 and −16.4 dB instead of −12.9 and −13.7). Applied to **cloned voices only**; presets keep their exact previous level (tested equal). Presets would benefit from the same change, but "other voices unchanged" was a requirement. |
+| Sentence joins | Pocket output starts with real signal at sample 0 (about 0.07 rms in the first 10 ms, smoothly ramped, not a DC step) and ends at −60 dB or lower. No click, DC offset or low-frequency thump was measured at the joins (first 40 ms: under 2 % of energy below 150 Hz; mean DC −0.0001). Overlap: none (files are played in sequence). |
+| Cache reuse | Before: any file over 44 bytes was reused, so a truncated or wrong-rate WAV was played. Now `wavSeconds` requires a complete 16-bit mono PCM file of the voice's rate whose declared length equals its size; otherwise it is regenerated (tests: cut at several points, header only, junk, other rate). The chapter's voice stamp already contained the voice id, which for clones contains the sample's hash, so a different recording never reuses audio. The stamp for clones now also carries `cloneAudioRevision` (2), because the fixes above change what a clone's audio is. |
+
+### (e) Playback path
+Not measured. Both players read the identical canonical WAV (checked by the header test). just_audio on Android vs media_kit on Windows decoding the same file: awaiting the device.
+
+### Fixes made (all measured above)
+1. **Runaway/silent output**: native `max_frames` cap per line (about 2× real speech; a 5 character line can cost at most 2 s of work instead of 10 s or more), then up to 3 attempts, keeping the old cut only as the last resort (`clone_guard.dart`, `tts_engine.dart`). Through the app's own engine path: 125 runs of `No.`, `Oh, God.`, `Yes.`, `Chapter three`, `Hello world`: longest result 1.61 s, longest work 540 ms, no runaway.
+2. **Limiter distortion on clones** (`fitPeaks`).
+3. **Reference**: stereo cancellation fixed; stationary noise reduced when the clip is noisy.
+4. **Cache**: incomplete or foreign WAVs are not reused; clone audio is stamped with a revision.
+
+Existing clone profiles stay valid: their stored `sample.wav` and id are untouched (the noise reduction applies to *new* imports). **Cached audio of cloned voices regenerates once** (the new stamp); `Library.audioFormat` is not bumped and Piper, Kitten, Kokoro and Supertonic audio is untouched: a before/after fingerprint of every catalog voice (`test/engine_fingerprint_test.dart`, `ENGINE_FP=<file>`) gave identical sample rates and lengths within the run-to-run spread (Supertonic identical to the sample; Piper ±2 %, Kokoro and Kitten ±0.4 % between two runs of either build).
+
+### Awaiting listening (Android phone and Windows)
+Make a clone from your own voice (quiet room, 15 s, close to the microphone) and, on the same phone, one from a deliberately bad take (kitchen, echoey). Use the voice for a chapter with these lines, in this order, and note anything marked:
+1. `The rain had not stopped for three days.` (first word complete? no thump or breath before it)
+2. `Nobody answered when he called out, and the house stayed quiet.`
+3. A 250 to 300 character sentence (listen for drifting speed, slurring or fading towards the end).
+4. A line of dialogue with a short sentence in it, `"Wait," he said. "Not yet."`
+5. A chapter heading such as `Chapter 3`.
+Listen for: hiss or room sound that is not in the story, a rough or crackling tone on loud syllables (the limiter), a wrong or extra first syllable, a sentence that ends too soon or trails off, and a different pitch or speed from the preview. Compare with the same lines in a preset voice. Then say which of the two takes sounds worse: a much worse bad take points at the reference; both bad points at the phone's model run or playback.
+
+### Measured and not changed (candidates)
+`temperature` 0.3 to 0.5 may be cleaner than 0.7 (n too small); a larger merge threshold for short sentences for clone voices; the same peak fitting for preset voices.

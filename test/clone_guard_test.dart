@@ -4,6 +4,7 @@ import 'package:audiobook/tts/clone_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  guardRetryTests();
   test('closeSentence adds a full stop only where the sentence is open', () {
     expect(closeSentence('Hello world'), 'Hello world.');
     expect(closeSentence('Hello world.'), 'Hello world.');
@@ -49,5 +50,53 @@ void main() {
     expect(maxPlausibleSeconds('x' * 100), greaterThan(maxPlausibleSeconds('x')));
     // A 170-character sentence took 9.1 s on the measured run.
     expect(maxPlausibleSeconds('x' * 170), greaterThan(9.1 * 2));
+  });
+}
+
+// ── Runaway / silent output handling (measured 2026-12-15) ──────────────
+void guardRetryTests() {
+  Float32List tone(double seconds, {double amp = 0.3, int rate = 24000}) =>
+      Float32List.fromList([
+        for (var i = 0; i < (seconds * rate).round(); i++)
+          amp * (i % 100 < 50 ? 1 : -1)
+      ]);
+
+  test('the native frame cap is generous for real speech, tight for a runaway', () {
+    // Real speech measured 0.05 to 0.067 s a character, 1 s for "Oh God.".
+    for (final (text, realSeconds) in [
+      ('No.', 0.6),
+      ('Oh, God.', 1.0),
+      ('The rain had not stopped for three days.', 2.6),
+      ('x' * 300, 18.0),
+    ]) {
+      expect(frameCap(text) * pocketSecondsPerFrame, greaterThan(realSeconds * 1.4),
+          reason: text);
+    }
+    // ...and a 38 s runaway on a short line is stopped within seconds.
+    expect(frameCap('No.') * pocketSecondsPerFrame, lessThan(3));
+  });
+
+  test('an output that reached the cap is a runaway; a normal one is ok', () {
+    const text = 'The rain had not stopped for three days.';
+    final cap = frameCapSeconds(text);
+    expect(judgeCloneOutput(tone(2.6), 24000, text), CloneVerdict.ok);
+    expect(judgeCloneOutput(tone(cap), 24000, text), CloneVerdict.runaway);
+    expect(judgeCloneOutput(tone(38.4), 24000, 'No.'), CloneVerdict.runaway);
+  });
+
+  test('silence and empty output are judged silent', () {
+    expect(judgeCloneOutput(Float32List(0), 24000, 'Hi.'), CloneVerdict.silent);
+    expect(judgeCloneOutput(tone(1, amp: 0.001), 24000, 'Hi.'), CloneVerdict.silent);
+  });
+
+  test('chapter audio is stamped so a changed sample or setting regenerates', () {
+    // Presets: unchanged from before this fix.
+    expect(audioKey('alan', 22050), 'alan:22050');
+    // Clones: the id carries the sample hash, the key the revision.
+    final a = audioKey('clone-aaaaaaaa-111111111111', 24000);
+    final b = audioKey('clone-aaaaaaaa-222222222222', 24000);
+    expect(a, isNot(b));
+    expect(a, endsWith(':c$cloneAudioRevision'));
+    expect(audioKey('clone-aaaaaaaa-111111111111', 22050), isNot(a));
   });
 }
