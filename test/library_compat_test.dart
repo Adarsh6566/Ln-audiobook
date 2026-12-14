@@ -376,4 +376,47 @@ void main() {
       expect(again.chapterIndex, 1);
     });
   });
+
+  group('index-first fields (0.7.1)', () {
+    test('old shelves have no page numbers and still load and save', () async {
+      final lib = await _openWith(_v040);
+      for (final b in lib.books) {
+        expect(b.chapters.every((c) => c.page == null), isTrue);
+        for (final c in b.toJson()['chapters'] as List) {
+          expect(c, isNot(contains('page')));
+        }
+      }
+    });
+
+    test('a chapter page survives a save and reload', () {
+      final b = Book.fromJson({
+        'id': 'p',
+        'kind': 'pdf',
+        'title': 'T',
+        'chapterIndex': 0,
+        'sentenceIndex': 0,
+        'chapters': [
+          {'url': 'book://p/0', 'title': 'One', 'page': 12},
+          {'url': 'book://p/1', 'title': 'Two'},
+        ],
+      });
+      expect(b.chapters.map((c) => c.page), [12, null]);
+      expect(Book.fromJson(b.toJson()).chapters.map((c) => c.page), [12, null]);
+    });
+
+    test('a web novel added by address has one chapter, no text, no index yet',
+        () async {
+      final lib = await _openWith(_v040);
+      final u = Uri.parse('https://novel.test/n/chapter-1');
+      final b = await lib.addWebBook(u,
+          title: 'Novel', indexUrl: Uri.parse('https://novel.test/n'));
+      expect(b.kind, BookKind.web);
+      expect(b.chapters.single.url, u);
+      expect(b.tocUrl, Uri.parse('https://novel.test/n'));
+      expect(b.tocCheckedAt, isNull);
+      expect(await lib.loadChapter(b, 0), isNull);
+      // The same address again returns the same book.
+      expect((await lib.addWebBook(u, title: 'Other')).id, b.id);
+    });
+  });
 }

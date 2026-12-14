@@ -152,14 +152,14 @@ String _resolve(Uri base, String href) =>
 List<_TocEntry>? _entries(
     Iterable<(String, String)> items, Uri base, List<String> spine) {
   final out = <_TocEntry>[];
+  final seen = <String>{};
   for (final (label, href) in items) {
     final (path, fragment) = _splitHref(base, href);
     final s = spine.indexOf(path);
     if (s < 0 || label.trim().isEmpty) continue;
-    // Several entries pointing at the same spot would make empty chapters.
-    if (out.isNotEmpty && out.last.spine == s && out.last.fragment == fragment) {
-      continue;
-    }
+    // Several entries pointing at the same spot would make empty chapters
+    // (nested lists often repeat a target, not only next to each other).
+    if (!seen.add('$s#${fragment ?? ''}')) continue;
     // Entries must move forward through the book.
     if (out.isNotEmpty && s < out.last.spine) continue;
     out.add(_TocEntry(label.replaceAll(RegExp(r'\s+'), ' ').trim(), s, fragment));

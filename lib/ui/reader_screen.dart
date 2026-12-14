@@ -432,7 +432,8 @@ class _ReaderChapterListState extends State<ReaderChapterList> {
     // asking if something is playing.
     if (reader.isCurrent(book, i)) return;
     if (!await confirmSwitch(context, book.chapters[i].title)) return;
-    await reader.listenTo(book, i);
+    // Playing stays playing at the new chapter; a paused reader stays paused.
+    await reader.listenTo(book, i, autoplay: reader.isRunning);
   }
 
   @override
@@ -451,7 +452,7 @@ class _ReaderChapterListState extends State<ReaderChapterList> {
             style: Theme.of(context).textTheme.titleSmall,
           ),
         ),
-        markRead: book.kind == BookKind.web,
+        markRead: true,
         statusOf: (i) => chapterStatus(book, i, reader),
         isPlaying: (i) => reader.isCurrent(book, i) && reader.isRunning,
         onOpen: _open,
