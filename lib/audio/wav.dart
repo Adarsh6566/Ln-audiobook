@@ -50,3 +50,33 @@ Float32List concat(List<Float32List> parts) {
   }
   return out;
 }
+
+/// Length in seconds of the WAV [file] if it is a complete 16-bit mono PCM
+/// file at [sampleRate] written by [writeWav]; null if it is cut short,
+/// holds no audio, or was written at another rate (a 24 kHz voice played as
+/// 22.05 kHz comes out slow and low). Reads only the 44 byte header.
+Future<double?> wavSeconds(File file, int sampleRate) async {
+  final raf = await file.open();
+  try {
+    final total = await raf.length();
+    if (total <= 44) return null;
+    final head = ByteData.sublistView(await raf.read(44));
+    String tag(int o) =>
+        String.fromCharCodes([for (var i = 0; i < 4; i++) head.getUint8(o + i)]);
+    if (tag(0) != 'RIFF' || tag(8) != 'WAVE' || tag(12) != 'fmt ' || tag(36) != 'data') {
+      return null;
+    }
+    if (head.getUint16(20, Endian.little) != 1 ||
+        head.getUint16(22, Endian.little) != 1 ||
+        head.getUint16(34, Endian.little) != 16 ||
+        head.getUint32(24, Endian.little) != sampleRate) {
+      return null;
+    }
+    final data = head.getUint32(40, Endian.little);
+    if (data == 0 || data.isOdd || data != total - 44) return null;
+    if (head.getUint32(4, Endian.little) != 36 + data) return null;
+    return data / 2 / sampleRate;
+  } finally {
+    await raf.close();
+  }
+}
