@@ -16,12 +16,27 @@ const speechLevelDb = -12.0;
 const _ceiling = 0.89;
 
 /// Returns [samples] at [targetDb] average level with peaks limited.
+///
+/// With [fitPeaks] the gain is also held to what keeps the loudest 0.1% of
+/// samples under the ceiling, so the limiter only trims stray peaks instead
+/// of working on every syllable. Measured on cloned (Pocket) speech, whose
+/// peaks stand 15 dB over its average: the plain target needed +10 dB of
+/// gain and limited 11% to 21% of the samples by up to 9 dB, which leaves
+/// the limited speech only 13 to 18 dB above its own distortion; fitting the
+/// peaks gave 26 to 28 dB for a level 2 to 3 dB lower. Off by default: the
+/// preset voices keep exactly the level they had.
 Float32List normalizeLoudness(Float32List samples, int sampleRate,
-    {double targetDb = speechLevelDb, double maxGain = 6}) {
+    {double targetDb = speechLevelDb,
+    double maxGain = 6,
+    bool fitPeaks = false}) {
   if (samples.isEmpty) return samples;
   final rms = _speechRms(samples, sampleRate);
   if (rms <= 0) return samples; // silence stays silence
-  final gain = (math.pow(10, targetDb / 20) / rms).clamp(0.5, maxGain).toDouble();
+  var gain = (math.pow(10, targetDb / 20) / rms).clamp(0.5, maxGain).toDouble();
+  if (fitPeaks) {
+    final peak = _highPeak(samples);
+    if (peak > 0) gain = math.min(gain, _ceiling / peak);
+  }
 
   // How much each sample must be turned down to stay under the ceiling...
   final n = samples.length;
@@ -65,4 +80,26 @@ double _speechRms(Float32List x, int sampleRate) {
     count += end - start;
   }
   return count == 0 ? 0 : math.sqrt(sum / count);
+}
+
+/// The level 99.9% of the samples stay under (found on a coarse histogram).
+double _highPeak(Float32List x) {
+  const bins = 2048;
+  final hist = Int32List(bins + 1);
+  var top = 0.0;
+  for (final v in x) {
+    final a = v.abs();
+    if (a > top) top = a;
+  }
+  if (top <= 0) return 0;
+  for (final v in x) {
+    hist[(v.abs() / top * bins).floor()]++;
+  }
+  final allowed = (x.length * 0.001).floor();
+  var above = 0;
+  for (var i = bins; i >= 0; i--) {
+    above += hist[i];
+    if (above > allowed) return (i + 1) / bins * top;
+  }
+  return top;
 }
