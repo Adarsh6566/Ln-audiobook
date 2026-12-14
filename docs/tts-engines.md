@@ -29,13 +29,8 @@ The model has 8 numbered speakers, no names. The `voices.bin` order does not mat
 ### Verification done on Windows
 `flutter test test/tts_engine_test.dart` with the packs in `C:/Users/DELL/dev/test-assets` ran a real synthesis for every catalog voice including the four Kitten voices (first sentence 0.5-0.9 s, 2.5-2.9 s of audio, non-silent) and the Telugu no-crash check. **Android: not run** (voices carry `phoneChecked: false`; the list says so on phones).
 
-## Pocket TTS: not offered
-- Engine plumbing is in (`VoiceModel.pocket`, file lookup, reference clip, config). With the int8 package from `csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26` (files `lm_flow.int8.onnx`, `lm_main.int8.onnx`, `encoder.onnx`, `decoder.int8.onnx`, `text_conditioner.onnx`, `vocab.json`, `token_scores.json`; ~198 MB) a real synthesis ran on Windows (24 kHz, ~1 s for ~4 s of audio, non-silent) using `test_wavs/bria.wav` as the reference.
-- **Blocker 1 (no default voice):** without a reference clip sherpa-onnx logs `reference_sample_rate 0 is invalid` and returns no audio. So every Pocket voice is a clone of a clip; there is no "plain" Pocket voice to list.
-- **Blocker 2 (clips):** the only clips in the repo are `test_wavs/*` from a third party's test audio; their licence for use as a shipped narrator was not assessed. The repo README points to CC-BY-4.0 for the weights.
-- **Blocker 3:** nothing checked on Android (speed, memory, native libs); intelligibility was not listened to.
-- Cloning from a user's own recording (consent copy, import/record UI, phone latency) is therefore also not exposed. `pocketVoicesEnabled = false` in `lib/tts/engines.dart` hides the group; `test/tts_engine_test.dart` ("Pocket speaks…", gated on the package being in `VOICE_TEST_DIR`) re-checks the engine.
-- To enable later: add a curated `Voice` with `referenceFile`, ship/choose a licensed clip, verify on a phone, flip the flag.
+## Pocket TTS: voice cloning only
+Pocket has no default voice (no clip: `reference_sample_rate 0 is invalid`, no audio), so it is not a preset engine. It is offered **only** as cloning from the user's own recording: see `docs/voice-cloning.md` for the investigation, files and sizes, Windows measurements, the unpunctuated-text hazard and what is unverified on Android. The Pocket group in the voice list holds only the user's cloned voices and is hidden until one exists; the third-party `test_wavs` clips are not used.
 
 ## Tests
 `test/tts_engines_test.dart` (catalog, grouping, locating Kitten/Pocket files, download failure → Retry, text served as a model, delete and sizes, settings back-compat, storage helpers), `test/voice_list_widget_test.dart` (voice list), gated `tts_engine_test.dart`. Widget tests are in their own file because `testWidgets` replaces `HttpClient`, which breaks the real-socket download tests.

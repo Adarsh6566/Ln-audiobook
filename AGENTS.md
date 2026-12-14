@@ -40,9 +40,9 @@ Reading pipeline:
 | `lib/reader/chapter_source.dart` | `WebChapterSource`: cache → fetch → browser fallback → extract; follows "next" links; handles `#part-N` fragments. |
 | `lib/reader/utterances.dart` | Utterance/pause model. Changing it invalidates cached audio (see below). |
 | `lib/library/library.dart` | `Book`, `ChapterRef`, `BookKind {web, epub, pdf, photos}`, `Library` (JSON shelf, chapter cache, audio files, `audioFormat`). |
-| `lib/tts/` | `engines.dart` (engine grouping, Pocket gate), `voice_catalog.dart` (voices), `voice_pack.dart` (download/install, Piper conversion), `tts_engine.dart` (isolate worker), `custom_voice.dart` (HF link voices). |
+| `lib/tts/` | `clone_profiles.dart` + `clone_guard.dart` (cloned voices from the user's recording, see `docs/voice-cloning.md`), `engines.dart` (engine grouping, Pocket group), `voice_catalog.dart` (voices), `voice_pack.dart` (download/install, Piper conversion), `tts_engine.dart` (isolate worker), `custom_voice.dart` (HF link voices). |
 | `lib/text/` | `sentences.dart` (splitting, speech units), `numbers.dart`, `telugu.dart`. |
-| `lib/audio/` | `wav.dart`, `loudness.dart`. |
+| `lib/audio/` | `wav.dart`, `loudness.dart`, `voice_sample.dart` (cloning clip decode/validate/prepare). |
 | `lib/web/` | `toc_discoverer` (chapter index of a web novel; merged by `Library.applyToc`), `page_fetcher`, `browser_fetcher` (headless WebView), `page_blocks` → `heuristic` / `ai_finder` / `site_recipes` → `chapter_extractor`; `chapter_splitter`. |
 | `lib/books/` | `epub`, `pdf_book`, `importer` (isolate), `page_reader` (ML Kit / Claude OCR), `ocr_text`, `photo_book`. |
 | `lib/search/` | `book_search` (sources, `findBook`), `book_download`, `ai_web_search`. |
@@ -55,7 +55,7 @@ Reading pipeline:
 | `test/`, `integration_test/` | Unit tests (mostly pure logic with fakes) and desktop smoke tests. |
 
 ### Data on disk (app support dir)
-`settings.json`, `site_recipes.json`, `playback_log.txt`, `voices/`, `library/library.json` (written atomically via `.tmp`), `library/books/<id>/chapter_N.json`, `library/audio/` (+ `format` marker). The API key is in secure storage, not `settings.json`.
+`settings.json`, `site_recipes.json`, `playback_log.txt`, `voices/`, `voice_clones/<id>/` (cloned-voice samples), `library/library.json` (written atomically via `.tmp`), `library/books/<id>/chapter_N.json`, `library/audio/` (+ `format` marker). The API key is in secure storage, not `settings.json`.
 
 ## Conventions observed
 - Doc-comment at the top of each file (`library;`) explaining the file's purpose; comments explain *why*, often citing a past bug. Match that.

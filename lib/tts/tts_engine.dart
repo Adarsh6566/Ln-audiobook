@@ -10,6 +10,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa_onnx;
 
 import '../audio/wav.dart';
 import '../text/telugu.dart';
+import 'clone_guard.dart';
 import 'voice_pack.dart';
 
 class SynthResult {
@@ -248,8 +249,13 @@ void _workerMain(SendPort toMain) {
         final id = msg['id'];
         try {
           final watch = Stopwatch()..start();
+          // Cloned voices need a closed sentence or they can run on for
+          // half a minute (see clone_guard.dart).
+          final cloned = model == VoiceModel.pocket;
+          final spoken =
+              cloned ? closeSentence(msg['text'] as String) : msg['text'] as String;
           final audio = tts!.generateWithConfig(
-            text: msg['text'] as String,
+            text: spoken,
             config: sherpa_onnx.OfflineTtsGenerationConfig(
               sid: msg['sid'] as int,
               speed: msg['speed'] as double,
@@ -260,11 +266,14 @@ void _workerMain(SendPort toMain) {
             ),
           );
           watch.stop();
+          final out = cloned
+              ? capRunaway(Float32List.fromList(audio.samples),
+                  audio.sampleRate, spoken)
+              : Float32List.fromList(audio.samples);
           toMain.send({
             'type': 'audio',
             'id': id,
-            'samples': TransferableTypedData.fromList(
-                [Float32List.fromList(audio.samples)]),
+            'samples': TransferableTypedData.fromList([out]),
             'sampleRate': audio.sampleRate,
             'elapsedUs': watch.elapsedMicroseconds,
           });

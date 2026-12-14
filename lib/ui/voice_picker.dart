@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/app_services.dart';
 import '../services/disk_usage.dart';
+import '../tts/clone_profiles.dart';
 import '../tts/custom_voice.dart';
 import '../tts/engines.dart';
 import '../tts/voice_pack.dart';
@@ -42,6 +43,7 @@ class VoicePicker extends StatelessWidget {
   /// share one pack) uninstalls it for both, so say so first.
   Future<void> _removeWithConfirm(BuildContext context, Voice v) async {
     final s = AppServices.instance;
+    if (isCloneVoiceId(v.id)) return _deleteClone(context, v);
     final sharers = [
       for (final o in s.settings.allVoices)
         if (o.id != v.id && o.pack.id == v.pack.id) o.name,
@@ -72,12 +74,39 @@ class VoicePicker extends StatelessWidget {
     }
   }
 
+  /// A cloned voice is the user's recording, not a download: deleting it
+  /// removes the sample (the shared cloning model stays).
+  Future<void> _deleteClone(BuildContext context, Voice v) async {
+    final s = AppServices.instance;
+    final profile =
+        s.clones.profiles.where((p) => p.voiceId == v.id).firstOrNull;
+    if (profile == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Delete ${v.name}?'),
+        content: const Text('The voice and its saved recording are removed '
+            'from this device. The cloning model stays; delete it under '
+            'Settings → Voice cloning.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok == true) await s.clones.delete(profile);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppServices.instance;
     final theme = Theme.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([s.voice, s.settings]),
+      listenable: Listenable.merge([s.voice, s.settings, s.clones]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -374,6 +403,29 @@ class VoiceTile extends StatelessWidget {
           ),
         ],
       );
+    } else if (isCloneVoiceId(voice.id)) {
+      // A profile is the user's recording: it can always be deleted, and
+      // it needs the shared cloning model before it can speak.
+      action = Row(mainAxisSize: MainAxisSize.min, children: [
+        if (!installed)
+          failed
+              ? TextButton.icon(
+                  onPressed: onDownload,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'))
+              : IconButton(
+                  tooltip: 'Download the cloning model '
+                      '(${voice.pack.sizeMb} MB)',
+                  icon: const Icon(Icons.download),
+                  onPressed: onDownload),
+        PopupMenuButton<String>(
+          tooltip: 'More',
+          onSelected: (_) => onRemove(),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'remove', child: Text('Delete this voice')),
+          ],
+        ),
+      ]);
     } else if (!installed) {
       action = failed
           ? TextButton.icon(
