@@ -15,6 +15,7 @@ import 'trash_screen.dart';
 import 'voice_lab_screen.dart';
 import 'voices_screen.dart';
 import 'widgets/app_nav.dart';
+import 'widgets/font_manager_sheet.dart';
 
 // Settings: one scrolling page of grouped preferences. Every behaviour
 // already existed; only the grouping is new:
@@ -192,7 +193,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'Applies on the reading screen.'),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                initialValue: _s.settings.readerFont,
+                // An imported font is chosen in the font manager below.
+                initialValue:
+                    readerFontOptions.any((o) => o.id == _s.settings.readerFont)
+                        ? _s.settings.readerFont
+                        : null,
                 decoration:
                     const InputDecoration(labelText: 'Text face'),
                 items: [
@@ -203,7 +208,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   if (v != null) _s.settings.update(readerFont: v);
                 },
               ),
-              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => FontManagerSheet.show(context),
+                  icon: const Icon(Icons.font_download_outlined),
+                  label: const Text('Imported fonts…'),
+                ),
+              ),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

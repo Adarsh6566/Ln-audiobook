@@ -5,6 +5,13 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### Added: reader fonts and typography
+- Import your own .ttf or .otf for the reading screen (Aa panel, or Settings → Reading → Imported fonts). The file is checked (header, table directory, required tables, 16 MB cap) before it is copied into the app's private folder; corrupt, truncated, .woff and .ttc files are refused with a plain message. Imported fonts show a preview, and can be selected, renamed or deleted; "Default" returns to the built-in face. Survives restarts. The font is used for chapter text and headings only; Telugu and symbols fall back to the bundled fonts, so they never show as boxes.
+- Text panel regrouped (Font, Size and spacing, Layout, Theme, Highlight): new paragraph spacing, four margin/reading-width levels, left or justified text, "Reset to defaults". Themes reuse the existing reader backgrounds (Paper, Night, Sepia, Sage, True Black).
+- New optional settings keys: `readerMargin`, `paragraphSpacing`, `textAlign`. Older `settings.json` files load unchanged (`wideMargins` maps onto the margin level). Imported fonts live in `fonts/` with their own `index.json`.
+- Display-only: sentence splitting, highlight positions and cached audio are untouched, so `Library.audioFormat` is not bumped.
+- Awaiting device verification: file picker and font rendering on an Android phone (unit and widget tests only).
+
 ## 0.6.0+15 — 2026-12-14
 
 ### Also in this release

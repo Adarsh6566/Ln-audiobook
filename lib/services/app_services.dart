@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import '../library/library.dart';
 import '../reader/audio_out.dart';
 import '../reader/chapter_source.dart';
+import '../reader/custom_fonts.dart';
 import '../reader/reader_controller.dart';
 import '../tts/voice_pack.dart';
 import '../web/ai_finder.dart';
@@ -41,8 +42,12 @@ class AppServices {
   final PlaybackLog playbackLog;
   final ListeningStats stats;
 
+  /// Fonts imported for the reading screen.
+  final CustomFontStore fonts;
+
   AppServices._(this.settings, this.voice, this.library, this.recipes,
-      this.fetcher, this.player, this.reader, this.playbackLog, this.stats);
+      this.fetcher, this.player, this.reader, this.playbackLog, this.stats,
+      this.fonts);
 
   /// Speed in force: the open book's own, else the app-wide default.
   double get speed => reader.book?.speed ?? settings.speed;
@@ -103,6 +108,7 @@ class AppServices {
 
     final stats =
         await ListeningStats.open(File(p.join(support.path, 'listening_stats.json')));
+    final fonts = await CustomFontStore.open(Directory(p.join(support.path, 'fonts')));
     late final AppServices services;
     late final ReaderController reader;
     // Lock-screen art: the book's saved cover file, if it has one.
@@ -132,7 +138,7 @@ class AppServices {
       ),
     );
     services = AppServices._(settings, voice, library, recipes, fetcher,
-        player, reader, playbackLog, stats);
+        player, reader, playbackLog, stats, fonts);
     instance = services;
   }
 
