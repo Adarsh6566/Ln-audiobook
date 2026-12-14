@@ -39,9 +39,11 @@ FontInfo validateFontBytes(Uint8List bytes) {
   if (bytes.isEmpty) throw const FontImportError('That file is empty.');
   if (bytes.length > maxFontBytes) {
     throw FontImportError(
-        'That font is too large (over ${maxFontBytes ~/ (1024 * 1024)} MB).');
+      'That font is too large (over ${maxFontBytes ~/ (1024 * 1024)} MB).',
+    );
   }
-  if (bytes.length < 12) throw const FontImportError('That is not a font file.');
+  if (bytes.length < 12)
+    throw const FontImportError('That is not a font file.');
   final data = ByteData.sublistView(bytes);
   final tag = data.getUint32(0);
   final String format;
@@ -53,11 +55,13 @@ FontInfo validateFontBytes(Uint8List bytes) {
       format = 'otf';
     case 0x74746366: // 'ttcf'
       throw const FontImportError(
-          'Font collections (.ttc) are not supported. Pick a single .ttf or .otf.');
+        'Font collections (.ttc) are not supported. Pick a single .ttf or .otf.',
+      );
     case 0x774F4646: // 'wOFF'
     case 0x774F4632: // 'wOF2'
       throw const FontImportError(
-          'Web fonts (.woff) are not supported. Pick a .ttf or .otf.');
+        'Web fonts (.woff) are not supported. Pick a .ttf or .otf.',
+      );
     default:
       throw const FontImportError('That is not a TrueType or OpenType font.');
   }
@@ -76,7 +80,8 @@ FontInfo validateFontBytes(Uint8List bytes) {
     final name = String.fromCharCodes(bytes.sublist(at, at + 4));
     final offset = data.getUint32(at + 8);
     final length = data.getUint32(at + 12);
-    if (offset < dirEnd || offset > bytes.length ||
+    if (offset < dirEnd ||
+        offset > bytes.length ||
         length > bytes.length - offset) {
       throw const FontImportError('That font file is damaged (cut short).');
     }
@@ -89,7 +94,8 @@ FontInfo validateFontBytes(Uint8List bytes) {
   for (final t in needed) {
     if (!tables.containsKey(t)) {
       throw const FontImportError(
-          'That font file is incomplete, so it cannot be used.');
+        'That font file is incomplete, so it cannot be used.',
+      );
     }
   }
   final head = tables['head']!;
@@ -101,8 +107,11 @@ FontInfo validateFontBytes(Uint8List bytes) {
 
 /// Family name from the `name` table (typographic family, else family).
 /// Any trouble reading it just means "no name": the file name is used.
-String? _familyName(Uint8List bytes, ByteData data,
-    ({int offset, int length})? table) {
+String? _familyName(
+  Uint8List bytes,
+  ByteData data,
+  ({int offset, int length})? table,
+) {
   if (table == null || table.length < 6) return null;
   try {
     final base = table.offset;

@@ -22,8 +22,8 @@ const customFontPrefix = 'custom:';
 
 String customFontId(String readerFont) =>
     readerFont.startsWith(customFontPrefix)
-        ? readerFont.substring(customFontPrefix.length)
-        : '';
+    ? readerFont.substring(customFontPrefix.length)
+    : '';
 
 class CustomFont {
   final String id;
@@ -60,8 +60,10 @@ class CustomFontStore extends ChangeNotifier {
 
   /// Reads the index. A missing or damaged index is an empty list; entries
   /// whose file vanished are dropped.
-  static Future<CustomFontStore> open(Directory dir,
-      {FontRegistrar register = _registerWithFlutter}) async {
+  static Future<CustomFontStore> open(
+    Directory dir, {
+    FontRegistrar register = _registerWithFlutter,
+  }) async {
     final s = CustomFontStore._(dir, register);
     final index = File(p.join(dir.path, 'index.json'));
     if (await index.exists()) {
@@ -69,7 +71,10 @@ class CustomFontStore extends ChangeNotifier {
         for (final e in jsonDecode(await index.readAsString()) as List) {
           final m = e as Map;
           final font = CustomFont(
-              m['id'] as String, m['name'] as String, m['file'] as String);
+            m['id'] as String,
+            m['name'] as String,
+            m['file'] as String,
+          );
           if (await File(p.join(dir.path, font.file)).exists()) {
             s.fonts.add(font);
           }
@@ -106,7 +111,9 @@ class CustomFontStore extends ChangeNotifier {
   /// Registers the font with the engine once. Safe to call every build.
   Future<void> ensureLoaded(String id) async {
     final f = byId(id);
-    if (f == null || _loaded.contains(id) || _loading.contains(id) ||
+    if (f == null ||
+        _loaded.contains(id) ||
+        _loading.contains(id) ||
         _broken.contains(id)) {
       return;
     }
@@ -144,7 +151,8 @@ class CustomFontStore extends ChangeNotifier {
     } catch (_) {
       await target.delete();
       throw const FontImportError(
-          'This font could not be loaded, so it was not added.');
+        'This font could not be loaded, so it was not added.',
+      );
     }
     fonts.add(font);
     _loaded.add(id);

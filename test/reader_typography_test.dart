@@ -40,8 +40,7 @@ void main() {
 
   test('new keys persist, are clamped, and unknown values fall back', () async {
     final s = await open();
-    await s.update(
-        readerMargin: 3, paragraphSpacing: 9, textAlign: 'justify');
+    await s.update(readerMargin: 3, paragraphSpacing: 9, textAlign: 'justify');
     expect(s.paragraphSpacing, 2.0);
     expect(s.wideMargins, isTrue); // old key stays meaningful
     var again = await open();
@@ -80,35 +79,42 @@ void main() {
       expect(t.gapAfter(0), 22);
     });
 
-    test('a deleted or unloaded custom font falls back to the default face',
-        () async {
-      final s = await open();
-      await s.update(readerFont: 'custom:missing');
-      final fonts = await CustomFontStore.open(Directory('${dir.path}/f'),
-          register: (_, _) async {});
-      final t = ReaderTypography.from(s, fonts);
-      expect(t.family, readingFamily);
-      expect(t.isCustom, isFalse);
-    });
+    test(
+      'a deleted or unloaded custom font falls back to the default face',
+      () async {
+        final s = await open();
+        await s.update(readerFont: 'custom:missing');
+        final fonts = await CustomFontStore.open(
+          Directory('${dir.path}/f'),
+          register: (_, _) async {},
+        );
+        final t = ReaderTypography.from(s, fonts);
+        expect(t.family, readingFamily);
+        expect(t.isCustom, isFalse);
+      },
+    );
 
-    test('a loaded custom font is used, with glyph fallbacks available',
-        () async {
-      final fonts = await CustomFontStore.open(Directory('${dir.path}/f'),
-          register: (_, _) async {});
-      final f = await fonts.import(fakeFont(), 'x.ttf');
-      final s = await open();
-      await s.update(readerFont: f.settingValue, paragraphSpacing: 2.0);
-      final t = ReaderTypography.from(s, fonts);
-      expect(t.family, f.family);
-      expect(t.isCustom, isTrue);
-      expect(t.gapAfter(3), 32);
-      final style = reading(null, family: t.family);
-      expect(style.fontFamilyFallback, containsAll([
-        teluguSerifFamily,
-        teluguSansFamily,
-        readingFamily,
-      ]));
-    });
+    test(
+      'a loaded custom font is used, with glyph fallbacks available',
+      () async {
+        final fonts = await CustomFontStore.open(
+          Directory('${dir.path}/f'),
+          register: (_, _) async {},
+        );
+        final f = await fonts.import(fakeFont(), 'x.ttf');
+        final s = await open();
+        await s.update(readerFont: f.settingValue, paragraphSpacing: 2.0);
+        final t = ReaderTypography.from(s, fonts);
+        expect(t.family, f.family);
+        expect(t.isCustom, isTrue);
+        expect(t.gapAfter(3), 32);
+        final style = reading(null, family: t.family);
+        expect(
+          style.fontFamilyFallback,
+          containsAll([teluguSerifFamily, teluguSansFamily, readingFamily]),
+        );
+      },
+    );
 
     test('the measure scales with size and margin level', () async {
       final s = await open();
