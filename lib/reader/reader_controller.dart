@@ -15,6 +15,8 @@ import 'package:path/path.dart' as p;
 import '../audio/loudness.dart';
 import '../audio/wav.dart';
 import '../library/library.dart';
+import '../tts/clone_guard.dart';
+import '../tts/clone_profiles.dart' show isCloneVoiceId;
 import '../tts/tts_engine.dart';
 import '../web/chapter_extractor.dart';
 import '../services/listening_stats.dart';
@@ -442,7 +444,7 @@ class ReaderController extends ChangeNotifier {
         final loaded = await _load(gen, ch);
         if (gen != _generation) return;
         if (loaded == null) break; // No further chapter.
-        await _checkVoiceDir(book!, ch, '${voiceId()}:${synth.sampleRate}');
+        await _checkVoiceDir(book!, ch, audioKey(voiceId(), synth.sampleRate));
         if (gen != _generation) return;
         _fetchEarly(book!, ch + 1);
         if (first) {
@@ -579,8 +581,12 @@ class ReaderController extends ChangeNotifier {
   ) async {
     final file = library.audioFile(book!, ch.index, i);
     if (await file.exists()) {
-      final bytes = await file.length();
-      if (bytes > 44) return (bytes - 44) / 2 / synth.sampleRate;
+      // Reuse only a whole WAV of this voice's sample rate: a file cut
+      // short (killed app, full disk) or written at another rate would
+      // play as a stutter or at the wrong pitch.
+      final seconds = await wavSeconds(file, synth.sampleRate);
+      if (seconds != null) return seconds;
+      log('Cached audio for sentence ${i + 1} was incomplete: regenerating');
     }
     final u = ch.utterances[i];
     SynthResult result;
@@ -598,7 +604,8 @@ class ReaderController extends ChangeNotifier {
     }
     _noteSpeed(result);
     final samples = concat([
-      normalizeLoudness(result.samples, result.sampleRate),
+      normalizeLoudness(result.samples, result.sampleRate,
+          fitPeaks: isCloneVoiceId(voiceId())),
       silence(u.pauseAfter, result.sampleRate),
     ]);
     await file.parent.create(recursive: true);
