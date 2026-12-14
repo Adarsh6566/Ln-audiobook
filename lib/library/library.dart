@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import '../books/imported_book.dart';
 import '../text/telugu.dart';
 import '../web/chapter_extractor.dart';
+import '../web/toc_discoverer.dart';
 
 class ChapterRef {
   final Uri url;
@@ -21,14 +22,23 @@ class ChapterRef {
   /// reading on from the previous chapter.
   final bool skippable;
 
-  ChapterRef(this.url, this.title, {this.skippable = false});
+  /// The chapter number the site's index gave it, when it did. Old shelves
+  /// have no key and read as null.
+  int? number;
 
-  Map<String, Object> toJson() =>
-      {'url': '$url', 'title': title, if (skippable) 'skippable': true};
+  ChapterRef(this.url, this.title, {this.skippable = false, this.number});
+
+  Map<String, Object> toJson() => {
+        'url': '$url',
+        'title': title,
+        if (skippable) 'skippable': true,
+        if (number != null) 'number': number!,
+      };
 
   factory ChapterRef.fromJson(Map json) => ChapterRef(
       Uri.parse(json['url'] as String), json['title'] as String,
-      skippable: json['skippable'] as bool? ?? false);
+      skippable: json['skippable'] as bool? ?? false,
+      number: json['number'] as int?);
 }
 
 /// Where a book's text comes from: chapters fetched from the web as you
@@ -93,6 +103,14 @@ class Book {
   /// have no key and read as null.
   DateTime? deletedAt;
 
+  /// The web novel's index page, once its full chapter list was read (the
+  /// list then sits in [chapters]; unread ones download when opened). Old
+  /// shelves have no key and keep following "next" links.
+  Uri? tocUrl;
+
+  /// When the index was last read; null if never.
+  DateTime? tocCheckedAt;
+
   Book({
     required this.id,
     this.kind = BookKind.web,
@@ -112,6 +130,8 @@ class Book {
     this.speed,
     DateTime? addedAt,
     this.deletedAt,
+    this.tocUrl,
+    this.tocCheckedAt,
   })  : marks = marks ?? {},
         updatedAt = updatedAt ?? DateTime.now(),
         addedAt = addedAt ?? updatedAt ?? DateTime.now();
@@ -177,6 +197,8 @@ class Book {
       if (speed != null) 'speed': speed!,
       'addedAt': addedAt.toIso8601String(),
       if (trashedAt != null) 'deletedAt': trashedAt.toIso8601String(),
+      if (tocUrl != null) 'tocUrl': '$tocUrl',
+      if (tocCheckedAt != null) 'tocCheckedAt': tocCheckedAt!.toIso8601String(),
     };
   }
 
@@ -206,6 +228,8 @@ class Book {
         speed: (json['speed'] as num?)?.toDouble(),
         addedAt: DateTime.tryParse(json['addedAt'] as String? ?? ''),
         deletedAt: DateTime.tryParse(json['deletedAt'] as String? ?? ''),
+        tocUrl: json['tocUrl'] is String ? Uri.tryParse(json['tocUrl'] as String) : null,
+        tocCheckedAt: DateTime.tryParse(json['tocCheckedAt'] as String? ?? ''),
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );
 }
@@ -493,6 +517,42 @@ class Library extends ChangeNotifier {
   }
 
   /// Marks [book] as most recently used and saves.
+  /// Merges a web novel's index into [book] without disturbing progress:
+  /// chapters already on the shelf keep their positions (progress, bookmarks
+  /// and cached text are tied to them), and indexed chapters not yet on the
+  /// shelf are added after the last one that matches. Returns how many were
+  /// added. A book that was started mid-novel therefore lists only that
+  /// chapter onward. An index that contains none of the book's chapters is
+  /// ignored (wrong page).
+  Future<int> applyToc(Book book, Uri tocUrl, List<TocEntry> entries) async {
+    if (book.kind != BookKind.web || entries.isEmpty) return 0;
+    final pos = {for (final (i, e) in entries.indexed) tocKey(e.url): i};
+    final have = [for (final c in book.chapters) tocKey(c.url)];
+    final matched = [for (final k in have) if (pos.containsKey(k)) pos[k]!];
+    if (book.chapters.isNotEmpty && matched.isEmpty) return 0;
+
+    var added = 0;
+    final known = {...have};
+    final last = matched.isEmpty ? -1 : matched.reduce((a, b) => a > b ? a : b);
+    for (var i = 0; i < book.chapters.length; i++) {
+      final k = pos[have[i]];
+      if (k != null) book.chapters[i].number ??= entries[k].number;
+    }
+    // Only after the last known chapter: inserting earlier would renumber
+    // the cached text, audio and bookmarks that are keyed by position, and
+    // would move the chapter the reader may be playing right now.
+    for (var i = last + 1; i < entries.length; i++) {
+      final e = entries[i];
+      if (!known.add(tocKey(e.url))) continue;
+      book.chapters.add(ChapterRef(e.url, e.title, number: e.number));
+      added++;
+    }
+    book.tocUrl = tocUrl;
+    book.tocCheckedAt = DateTime.now();
+    await save();
+    return added;
+  }
+
   Future<void> touch(Book book) async {
     book.updatedAt = DateTime.now();
     await save();

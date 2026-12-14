@@ -5,6 +5,12 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### Added
+- Web novels now get a full chapter index. The app reads the novel's table of contents (link lists on the index page, JSON-LD, paginated indexes, a browser fallback for script-built pages), stores it on the book, and the book's chapter list shows every chapter up front. Chapter text is still downloaded only when a chapter is opened or queued. Books with no findable index keep following "next" links as before; old shelves open unchanged.
+- Chapter list: lazy for 1000+ chapters, search by title or number, "Go to…" a chapter number, "Current", previous/next, and a "Read" tick on earlier chapters of web novels.
+- Refresh button (web books) re-reads the index and appends new chapters without touching your place or bookmarks.
+- Awaiting device verification: all of the above on a phone (verified here only by unit and widget tests with HTML fixtures, no live sites).
+
 ## 0.5.2+14 — 2026-12-14
 
 ### Changed

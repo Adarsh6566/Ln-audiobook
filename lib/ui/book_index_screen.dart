@@ -1,13 +1,13 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../library/library.dart';
+import '../reader/chapter_source.dart';
 import '../services/app_services.dart';
 import 'chapter_status.dart';
 import 'library_screen.dart';
 import 'reader_screen.dart';
 import 'widgets/book_cover.dart';
+import 'widgets/chapter_index_list.dart';
 import 'widgets/kind_chip.dart';
 
 /// A PDF/EPUB's chapter list: a header with the cover, title and a Resume
@@ -24,21 +24,10 @@ class BookIndexScreen extends StatefulWidget {
 }
 
 class _BookIndexScreenState extends State<BookIndexScreen> {
-  final _scroll = ScrollController();
-  final _filter = TextEditingController();
-
-  /// Marks the current chapter's row so "Jump to current" can scroll to it.
-  final _currentKey = GlobalKey();
-  String _query = '';
+  final _list = GlobalKey<ChapterIndexListState>();
+  bool _refreshing = false;
 
   Book get _book => widget.book;
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    _filter.dispose();
-    super.dispose();
-  }
 
   Future<void> _listen(BuildContext context, int chapter) async {
     final reader = AppServices.instance.reader;
@@ -52,34 +41,26 @@ class _BookIndexScreenState extends State<BookIndexScreen> {
         context, MaterialPageRoute(builder: (_) => const ReaderScreen()));
   }
 
-  /// Scrolls the list back to the chapter being heard. Clears a search
-  /// first, since the current chapter may be filtered out.
-  void _jumpToCurrent() {
-    if (_book.chapters.isEmpty) return;
-    if (_query.isNotEmpty) {
-      setState(() {
-        _query = '';
-        _filter.clear();
-      });
+  /// Re-reads a web novel's chapter index and appends new chapters.
+  Future<void> _refresh() async {
+    final source = AppServices.instance.reader.source;
+    if (source is! WebChapterSource || _refreshing) return;
+    setState(() => _refreshing = true);
+    String message;
+    try {
+      final added = await source.refreshIndex(_book);
+      message = added == null
+          ? 'No chapter index found for this site. New chapters still '
+              'appear as you read on.'
+          : added == 0
+              ? 'No new chapters.'
+              : '$added new chapter${added == 1 ? '' : 's'} added.';
+    } on Object catch (e) {
+      message = 'Could not refresh the chapter list: $e';
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final row = _currentKey.currentContext;
-      if (row != null) {
-        unawaited(Scrollable.ensureVisible(row,
-            alignment: 0.4, duration: const Duration(milliseconds: 300)));
-      }
-    });
-  }
-
-  /// Chapter indexes matching the search box, or every chapter unfiltered.
-  List<int> _visible() {
-    if (_query.isEmpty) {
-      return List<int>.generate(_book.chapters.length, (i) => i);
-    }
-    return [
-      for (var i = 0; i < _book.chapters.length; i++)
-        if (_book.chapters[i].title.toLowerCase().contains(_query)) i,
-    ];
+    if (!mounted) return;
+    setState(() => _refreshing = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -93,7 +74,19 @@ class _BookIndexScreenState extends State<BookIndexScreen> {
             IconButton(
               tooltip: 'Jump to current chapter',
               icon: const Icon(Icons.my_location),
-              onPressed: _jumpToCurrent,
+              onPressed: () =>
+                  _list.currentState?.scrollToChapter(_book.chapterIndex),
+            ),
+          if (_book.kind == BookKind.web)
+            IconButton(
+              tooltip: 'Refresh chapter list',
+              icon: _refreshing
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh),
+              onPressed: _refreshing ? null : _refresh,
             ),
           // Shared shelf menu (rename / generated cover / remove). The
           // library_screen import cycles back to this file, which analyzes
@@ -126,29 +119,14 @@ class _BookIndexScreenState extends State<BookIndexScreen> {
           listenable: Listenable.merge([s.library, s.reader]),
           builder: (context, _) {
             if (_book.chapters.isEmpty) return _empty(context);
-            final visible = _visible();
-            return Scrollbar(
-              controller: _scroll,
-              child: CustomScrollView(
-                controller: _scroll,
-                slivers: [
-                  SliverToBoxAdapter(child: _header(context)),
-                  // A search box only earns its space on long lists.
-                  if (_book.chapters.length > 8)
-                    SliverToBoxAdapter(child: _search(context)),
-                  if (visible.isEmpty)
-                    SliverToBoxAdapter(child: _noMatches(context))
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.only(bottom: 24),
-                      sliver: SliverList.builder(
-                        itemCount: visible.length,
-                        itemBuilder: (context, i) =>
-                            _chapterRow(context, visible[i]),
-                      ),
-                    ),
-                ],
-              ),
+            return ChapterIndexList(
+              key: _list,
+              book: _book,
+              header: _header(context),
+              markRead: _book.kind == BookKind.web,
+              statusOf: (i) => chapterStatus(_book, i, s.reader),
+              isPlaying: (i) => s.reader.isCurrent(_book, i) && s.reader.isRunning,
+              onOpen: (i) => _listen(context, i),
             );
           },
         ),
@@ -229,65 +207,6 @@ class _BookIndexScreenState extends State<BookIndexScreen> {
     );
   }
 
-  Widget _search(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: TextField(
-        controller: _filter,
-        decoration: InputDecoration(
-          hintText: 'Search chapters',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _query.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  icon: const Icon(Icons.clear),
-                  onPressed: () => setState(() {
-                    _query = '';
-                    _filter.clear();
-                  }),
-                ),
-          border: const OutlineInputBorder(
-              borderRadius: BorderRadius.all(Radius.circular(16))),
-        ),
-        onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-      ),
-    );
-  }
-
-  Widget _chapterRow(BuildContext context, int index) {
-    final theme = Theme.of(context);
-    final s = AppServices.instance;
-    final chapter = _book.chapters[index];
-    final dim = chapter.skippable;
-    final status = chapterStatus(_book, index, s.reader);
-    final playing = s.reader.isCurrent(_book, index) && s.reader.isRunning;
-    return ListTile(
-      key: index == _book.chapterIndex ? _currentKey : null,
-      leading: SizedBox(
-        width: 32,
-        child: Text('${index + 1}',
-            textAlign: TextAlign.end,
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: dim ? theme.disabledColor : null)),
-      ),
-      title: Text(chapter.title,
-          style: dim ? TextStyle(color: theme.disabledColor) : null),
-      subtitle: status != null
-          ? Text(status)
-          : dim
-              ? const Text('Skipped when reading on')
-              : null,
-      selected: index == _book.chapterIndex,
-      trailing: Icon(playing
-          ? Icons.volume_up
-          : status != null
-              ? Icons.bookmark
-              : Icons.play_circle_outline),
-      onTap: () => _listen(context, index),
-    );
-  }
-
   Widget _empty(BuildContext context) {
     final theme = Theme.of(context);
     return Center(
@@ -295,19 +214,6 @@ class _BookIndexScreenState extends State<BookIndexScreen> {
         padding: const EdgeInsets.all(32),
         child: Text('No chapters in this book yet',
             textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
-      ),
-    );
-  }
-
-  Widget _noMatches(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
-      child: Center(
-        child: Text('No chapters match your search.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant)),
       ),
     );
   }

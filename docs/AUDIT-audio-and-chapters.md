@@ -43,7 +43,15 @@ Plan: group into TTS Engine / Playback / Background Playback / Storage and Downl
 duplicating existing controls. Storage needs sizes for voices and the generated-audio cache (Voice Lab has a clear
 button, no sizes).
 
-## 4. Web novel chapter list and index: NOT STARTED
+## 4. Web novel chapter list and index: DONE in code (device check pending)
+Implemented: `lib/web/toc_discoverer.dart` (heuristic link-list / JSON-LD / pagination / browser fallback; the optional AI hook returns only a link),
+`Library.applyToc` (append-only merge), optional `Book.tocUrl` / `tocCheckedAt` and `ChapterRef.number` JSON fields,
+`WebChapterSource.refreshIndex` + one background discovery per book + index re-read when playback runs past the end (next-link stays the fallback),
+`ChapterIndexList` widget (lazy fixed-extent rows, filter, go to, current, prev/next, read tick) used by `BookIndexScreen`, Refresh action.
+Known limits: books started mid-novel list only that chapter onward (inserting earlier chapters would renumber cached text/audio/bookmarks);
+`<select>`-style paginators and TOCs that need a login are not handled; no live-site verification yet; the AI link hook is
+not wired to a provider (`askAiForTocLink` is null in `AppServices`); a failed first discovery is not retried automatically
+(use Refresh). Original notes follow.
 Exists: `WebChapterSource` finds new chapters **only by following "next"** from the last chapter (`chapter_source.dart`);
 `ChapterRef{url,title,skippable}`; `BookIndexScreen` (314 lines, used for PDF/EPUB) with current-chapter jump,
 filter, status marks, Resume. Library JSON stores chapters inline.

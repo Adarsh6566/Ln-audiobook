@@ -31,7 +31,7 @@ No bug list or issue tracker exists. These come from code and comments:
 - **arm64 only**: emulator (x86) and 32-bit devices cannot run release builds.
 - **Photos OCR**: ML Kit is Latin-only (no Telugu); Claude route costs money and needs a key; Windows has no offline OCR.
 - **Background playback depends on the phone vendor.** The code has several workarounds (foreground service that stays up while paused, wake lock, battery-exemption prompt, 20-minute idle release). The playback log (Settings) exists because stops were a recurring problem; whether they are fully solved is **unknown**.
-- Web chapter discovery relies on a page's "next" link; loops, ad/index pages and paywalls are not detected (listed as a quality gap in the plan doc).
+- Web novels now try to read a full chapter index (`lib/web/toc_discoverer.dart`, stored on the book; see audit section 4). **Untested against live sites and on a phone**; real sites vary, so check a few (including a paginated and a Cloudflare one). Books with no findable index still use "next" links, where loops, ad/index pages and paywalls are not detected (listed as a quality gap in the plan doc).
 - Sites behind Cloudflare may need the user to pass a check in the in-app browser first.
 - `lightnovel.to` search matching is word-based (`matchesQuery`); loose or non-English titles can fall through to the library sources.
 - The README is the Flutter default; `pubspec.yaml` description is "A new Flutter project."

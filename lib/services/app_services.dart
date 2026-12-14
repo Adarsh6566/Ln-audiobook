@@ -19,6 +19,7 @@ import '../web/ai_finder.dart';
 import '../web/browser_fetcher.dart';
 import '../web/chapter_extractor.dart';
 import '../web/page_fetcher.dart';
+import '../web/toc_discoverer.dart';
 import '../web/site_recipes.dart';
 import 'listening_stats.dart';
 import 'playback_log.dart';
@@ -127,6 +128,7 @@ class AppServices {
         fetch: fetcher.fetch,
         browserFetch: fetchWithBrowser,
         extractor: () async => services.extractor(),
+        toc: TocDiscoverer(fetch: fetcher.fetch, browserFetch: fetchWithBrowser),
       ),
     );
     services = AppServices._(settings, voice, library, recipes, fetcher,

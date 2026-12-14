@@ -12,6 +12,7 @@ import 'package:audiobook/reader/chapter_source.dart';
 import 'package:audiobook/web/chapter_extractor.dart';
 import 'package:audiobook/web/page_fetcher.dart';
 import 'package:audiobook/web/site_recipes.dart';
+import 'package:audiobook/web/toc_discoverer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -167,5 +168,78 @@ void main() {
     final src = source({'/multi': page});
     await expectLater(src.load(book, 0), throwsA(isA<NoStoryFoundError>()));
     expect(book.chapters, hasLength(1));
+  });
+
+  group('with a stored chapter index', () {
+    String indexPage(int n) => '<html><body><ul>'
+        '${[for (var i = 0; i < n; i++) '<li><a href="/c$i">Chapter ${i + 1}</a></li>'].join()}'
+        '</ul></body></html>';
+
+    WebChapterSource withToc(Map<String, String> pages) => WebChapterSource(
+          library: library,
+          extractor: () async => ChapterExtractor(recipes, null),
+          fetch: (url) async {
+            fetched.add(url.path);
+            final html = pages[url.path];
+            if (html == null) throw const FetchError('HTTP 404');
+            return FetchedPage(url, html);
+          },
+          toc: TocDiscoverer(fetch: (url) async {
+            fetched.add(url.path);
+            final html = pages[url.path];
+            if (html == null) throw const FetchError('HTTP 404');
+            return FetchedPage(url, html);
+          }),
+          tocRecheck: Duration.zero,
+        );
+
+    test('first chapter load discovers the index; later chapters come from it '
+        'without following next links', () async {
+      final book = await library.addFromChapter(
+          _seed(Uri.parse('https://novel.test/novel/c0')));
+      final pages = {
+        '/novel/c0': _page('Chapter 1', _story('chapter 1', 6)),
+        '/novel': indexPage(5).replaceAll('"/c', '"/novel/c'),
+        '/novel/c1': _page('Chapter 2', _story('chapter 2', 6)),
+      };
+      final src = withToc(pages);
+      // Chapter 0 is cached from the seed, so open index 1 to trigger
+      // a download and the background discovery after it.
+      expect(await src.refreshIndex(book), 4);
+      expect(book.chapters, hasLength(5));
+      expect(book.tocUrl, Uri.parse('https://novel.test/novel'));
+      fetched.clear();
+      final ch = await src.load(book, 1);
+      expect(ch, isNotNull);
+      // Straight to /novel/c1: no re-fetch of chapter 0 to find its "next".
+      expect(fetched, ['/novel/c1']);
+    });
+
+    test('a missing index leaves next-link discovery working', () async {
+      final book = await library.addFromChapter(_seed(
+          Uri.parse('https://novel.test/z0'),
+          next: Uri.parse('https://novel.test/z1')));
+      final src = withToc({
+        '/z0': _page('Chapter 0', _story('chapter 0', 6), next: '/z1'),
+        '/z1': _page('Chapter 1', _story('chapter 1', 6)),
+      });
+      expect(await src.refreshIndex(book), isNull);
+      expect(book.tocUrl, isNull);
+      final ch = await src.load(book, 1);
+      expect(ch, isNotNull);
+      expect(book.chapters.map((c) => c.url.path), ['/z0', '/z1']);
+    });
+
+    test('a dead chapter surfaces its error without losing the index',
+        () async {
+      final book = await library.addFromChapter(
+          _seed(Uri.parse('https://novel.test/novel/c0')));
+      final src = withToc({
+        '/novel': indexPage(3).replaceAll('"/c', '"/novel/c'),
+      });
+      await src.refreshIndex(book);
+      await expectLater(src.load(book, 2), throwsA(isA<FetchError>()));
+      expect(book.chapters, hasLength(3));
+    });
   });
 }
