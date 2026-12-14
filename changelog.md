@@ -5,11 +5,36 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+## 0.6.0+15 — 2026-12-14
+
+### Also in this release
+- Screen-off playback: the shelf prompt can be dismissed (it stays dismissed), explains why it asks, and Settings has a "Keep playing with the screen off" switch (on by default; off pauses when the app leaves the screen).
+
 ### Added
 - Web novels now get a full chapter index. The app reads the novel's table of contents (link lists on the index page, JSON-LD, paginated indexes, a browser fallback for script-built pages), stores it on the book, and the book's chapter list shows every chapter up front. Chapter text is still downloaded only when a chapter is opened or queued. Books with no findable index keep following "next" links as before; old shelves open unchanged.
 - Chapter list: lazy for 1000+ chapters, search by title or number, "Go to…" a chapter number, "Current", previous/next, and a "Read" tick on earlier chapters of web novels.
 - Refresh button (web books) re-reads the index and appends new chapters without touching your place or bookmarks.
 - Awaiting device verification: all of the above on a phone (verified here only by unit and widget tests with HTML fixtures, no live sites).
+- Voices are grouped by engine (Piper, Kitten, Kokoro, Supertonic). The voice
+  list shows each voice's language, download size, installed state, real size
+  on disk, live download percentage, Retry after a failed download, and Delete,
+  with an "Active voice / engine" banner on top.
+- Four Kitten voices (Kitten Nano: Finn, Jude, Wren; Kitten Mini: Finn (Mini)),
+  from `csukuangfj2/kitten-nano-en-v0_8-int8` and `kitten-mini-en-v0_8`. Each
+  ran a real synthesis on Windows; they are marked "not yet checked on phones".
+- Settings regrouped: TTS engine, Playback, Reading, Appearance, Background
+  playback, Smart features, Storage and downloads (voice and generated-audio
+  sizes, with a Clear button), Voice management (Voices, Voice Lab). No setting
+  was added or renamed in the saved file.
+- A downloaded model that is really a web page or text is now rejected and
+  deleted instead of failing later at load.
+- Engine plumbing for Pocket TTS (model type, files, reference clip). It is
+  **not offered**: see docs/tts-engines.md.
+
+### Not device-tested
+- Kitten voices and the new voice list/Settings on an Android phone.
+- The Windows UI smoke test could not build here (NuGet missing for the
+  webview plugin); unit and widget tests pass.
 
 ## 0.5.2+14 — 2026-12-14
 

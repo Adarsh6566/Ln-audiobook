@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../books/imported_book.dart';
+import '../services/disk_usage.dart';
 import '../text/telugu.dart';
 import '../web/chapter_extractor.dart';
 import '../web/toc_discoverer.dart';
@@ -637,6 +638,9 @@ class Library extends ChangeNotifier {
       }
     }
   }
+
+  /// Size of the generated-audio cache (all books).
+  Future<int> audioBytes() => directoryBytes(Directory(p.join(root.path, 'audio')));
 
   Future<void> deleteAudio([Book? book]) async {
     final dir = book == null

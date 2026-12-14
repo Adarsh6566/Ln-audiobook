@@ -58,6 +58,20 @@ const _kokoro = VoicePack(
   files: ['model.int8.onnx', 'voices.bin', 'tokens.txt', 'lexicon-us-en.txt'],
 );
 
+/// KittenTTS v0.8, repackaged for sherpa-onnx by the sherpa-onnx author
+/// (checked against the repo file lists on 2026-12-14). The pronunciation
+/// data inside the repos is not downloaded: the app's shared copy is used.
+VoicePack _kitten(String id, String model, int sizeMb) => VoicePack(
+      id: id,
+      model: VoiceModel.kitten,
+      sizeMb: sizeMb,
+      hfRepo: 'csukuangfj2/$id',
+      files: [model, 'tokens.txt', 'voices.bin'],
+    );
+
+final _kittenNano = _kitten('kitten-nano-en-v0_8-int8', 'model.int8.onnx', 28);
+final _kittenMini = _kitten('kitten-mini-en-v0_8', 'model.onnx', 82);
+
 final voiceCatalog = <Voice>[
   Voice(
     id: 'alan',
@@ -121,6 +135,51 @@ final voiceCatalog = <Voice>[
     description: 'Telugu, India accent (IndicTTS). Reads Telugu text. 61 MB.',
     pack: _teluguPiper('venkatesh'),
     lang: 'te',
+  ),
+  ...kittenVoices,
+];
+
+
+/// Kitten speakers are numbered, not named, in the model. The ids below were
+/// picked by measuring the median pitch of the same passage on both Kitten
+/// models (Windows run; same order on Nano and Mini): 2 is the lowest, 4 is
+/// mid-low, 7 the highest. Gender is inferred from pitch only.
+final kittenVoices = <Voice>[
+  Voice(
+    id: 'kitten-nano-finn',
+    name: 'Finn',
+    description: 'Low, deeper voice (Kitten Nano). Small and very fast. '
+        '28 MB.',
+    pack: _kittenNano,
+    speakerId: 2,
+    phoneChecked: false,
+  ),
+  Voice(
+    id: 'kitten-nano-jude',
+    name: 'Jude',
+    description: 'Mid-low, relaxed voice (Kitten Nano). Small and very '
+        'fast. 28 MB (shared with Finn and Wren).',
+    pack: _kittenNano,
+    speakerId: 4,
+    phoneChecked: false,
+  ),
+  Voice(
+    id: 'kitten-nano-wren',
+    name: 'Wren',
+    description: 'Higher, brighter voice (Kitten Nano). Small and very '
+        'fast. 28 MB (shared with Finn and Jude).',
+    pack: _kittenNano,
+    speakerId: 7,
+    phoneChecked: false,
+  ),
+  Voice(
+    id: 'kitten-mini-finn',
+    name: 'Finn (Mini)',
+    description: 'The low voice from the larger Kitten Mini model: '
+        'slower to speak, a little fuller. 82 MB.',
+    pack: _kittenMini,
+    speakerId: 2,
+    phoneChecked: false,
   ),
 ];
 

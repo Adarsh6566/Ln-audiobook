@@ -14,7 +14,7 @@ Tests: `settings_background_test.dart` (old file loads, persistence), `reader_co
 Not verified: real lock-screen behaviour, OEM battery killers, notification controls after the pause (phone only).
 Limit: Android decides whether a foreground service survives; "Allowed" only asks the OS to be lenient.
 
-## 2. TTS engines and model management: NOT STARTED
+## 2. TTS engines and model management: DONE for Piper/Kitten/Kokoro/Supertonic; Pocket held back (see tts-engines.md)
 Exists: `VoiceModel {kokoro, kitten, piper, supertonic}`; `voice_catalog.dart` (Alan, Norman, Sam/Ava, Michael,
 3 Telugu); `voice_pack.dart` downloads from Hugging Face with progress; `custom_voice.dart` accepts HF links
 (Kitten/Kokoro/Piper); `tts_engine.dart` loads one model in an isolate; `voice_picker.dart`, `voices_screen.dart`,
@@ -34,7 +34,7 @@ Findings:
 Plan: add `engine` grouping on top of the existing catalog (no rewrite), Kitten + Pocket entries gated by a
 "verified on this platform" flag, per-voice size/language/status, retry/delete, one engine loaded at a time (already true).
 
-## 3. Settings reorganisation: NOT STARTED
+## 3. Settings reorganisation: DONE (see tts-engines.md)
 Exists: `settings_screen.dart` (469 lines) already has headed sections (`_Section`): appearance, background playback,
 smart features, etc.; voice management lives in `voices_screen.dart`/`voice_lab_screen.dart`; speed in a sheet and
 `Settings.speed`. Pause duration/sentence behaviour: confirm where exposed (utterance pauses are fixed in

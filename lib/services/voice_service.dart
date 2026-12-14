@@ -23,6 +23,11 @@ class VoiceService extends ChangeNotifier {
   InstallStage? stage;
   String? error;
 
+  /// Pack whose download last failed (not cancelled), so its row can offer
+  /// Retry. Cleared when that pack installs, is removed, or a new install
+  /// of it starts.
+  String? failedPackId;
+
   TtsEngine? _engine;
   String? _engineVoiceId;
   int _engineThreads = 0;
@@ -55,6 +60,28 @@ class VoiceService extends ChangeNotifier {
   /// Progress of the selected voice's install, for simple progress bars.
   double get fraction => installing[voice.pack.id] ?? 0;
 
+  /// Disk used by an installed voice's download (0 when not installed).
+  Future<int> bytesOn(Voice v) => store.installedBytes(v.pack);
+
+  /// Disk used by every installed voice download (each pack counted once,
+  /// so Sam and Ava do not count twice) plus the shared pronunciation data.
+  Future<int> downloadsBytes() async {
+    var total = await store.sharedEspeakBytes();
+    final seen = <String>{};
+    for (final v in settings.allVoices) {
+      if (_installed.contains(v.pack.id) && seen.add(v.pack.id)) {
+        total += await store.installedBytes(v.pack);
+      }
+    }
+    return total;
+  }
+
+  /// How many distinct downloads are installed.
+  int get installedPackCount => {
+        for (final v in settings.allVoices)
+          if (_installed.contains(v.pack.id)) v.pack.id
+      }.length;
+
   Future<void> init() async {
     for (final v in settings.allVoices) {
       if (await store.isInstalled(v.pack)) _installed.add(v.pack.id);
@@ -72,6 +99,7 @@ class VoiceService extends ChangeNotifier {
     final cancel = InstallCancel();
     _cancels[pack.id] = cancel;
     error = null;
+    if (failedPackId == pack.id) failedPackId = null;
     installing[pack.id] = 0;
     stage = InstallStage.downloading;
     notifyListeners();
@@ -93,6 +121,7 @@ class VoiceService extends ChangeNotifier {
       // user asked for by removing.
       if (!identical(_cancels[pack.id], cancel)) return;
       error = 'Voice download failed: $e';
+      failedPackId = pack.id;
     } finally {
       if (identical(_cancels[pack.id], cancel)) {
         _cancels.remove(pack.id);
@@ -120,6 +149,7 @@ class VoiceService extends ChangeNotifier {
     cancel?.cancel();
     installing.remove(v.pack.id);
     error = null;
+    if (failedPackId == v.pack.id) failedPackId = null;
     if (cancel != null) {
       await cancel.done.timeout(const Duration(seconds: 5), onTimeout: () {});
     }

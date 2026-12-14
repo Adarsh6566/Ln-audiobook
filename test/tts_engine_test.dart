@@ -66,6 +66,39 @@ void main() {
         timeout: const Timeout(Duration(minutes: 2)));
   }
 
+  // Pocket is not in the catalog (see lib/tts/engines.dart): this re-checks
+  // the verified-on-Windows result. It needs the int8 package from
+  // csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26, including
+  // test_wavs/bria.wav as the reference clip.
+  const pocketId = 'sherpa-onnx-pocket-tts-int8-2026-01-26';
+  final pocketHere = Directory(p.join(root.path, pocketId)).existsSync();
+  test('Pocket speaks with a reference clip, and refuses without one',
+      () async {
+    const pack = VoicePack(id: pocketId, model: VoiceModel.pocket, sizeMb: 200);
+    final store = VoiceStore.at(root);
+    final withClip = await store.locate(const Voice(
+        id: 'pocket', name: 'Pocket', description: '', pack: pack,
+        referenceFile: 'bria.wav'));
+    final engine = await TtsEngine.start(withClip, numThreads: 4,
+        startTimeout: const Duration(minutes: 2));
+    addTearDown(engine.dispose);
+    final r = await engine.synthesize('The rain had not stopped for three days.');
+    expect(r.sampleRate, 24000);
+    expect(r.audioSeconds, inInclusiveRange(1.0, 8.0));
+    expect(r.samples.any((s) => s.abs() > 0.05), isTrue);
+
+    // No clip: sherpa-onnx logs "reference_sample_rate 0 is invalid" and
+    // returns no audio.
+    final plain = await store.locate(const Voice(
+        id: 'pocket', name: 'Pocket', description: '', pack: pack));
+    final bare = await TtsEngine.start(plain, numThreads: 2,
+        startTimeout: const Duration(minutes: 2));
+    addTearDown(bare.dispose);
+    final none = await bare.synthesize('Hello there.');
+    expect(none.samples, isEmpty);
+  }, skip: pocketHere ? false : 'Pocket package not found in ${root.path}',
+      timeout: const Timeout(Duration(minutes: 3)));
+
   test('only Telugu voices may speak Telugu text', () {
     expect(canSpeak('te', 'నమస్కారం'), isTrue);
     expect(canSpeak('te', 'Hello'), isTrue);

@@ -217,6 +217,8 @@ void _workerMain(SendPort toMain) {
   sherpa_onnx.OfflineTts? tts;
   var model = VoiceModel.kokoro;
   var tuning = <String, num>{};
+  Float32List? reference;
+  var referenceRate = 0;
 
   inbox.listen((raw) {
     final msg = raw as Map;
@@ -228,6 +230,13 @@ void _workerMain(SendPort toMain) {
           final files = msg['files'] as Map;
           model = VoiceModel.values.byName(files['model'] as String);
           tuning = (files['tuning'] as Map).cast<String, num>();
+          final paths = (files['paths'] as Map).cast<String, String>();
+          final refPath = paths['reference'];
+          if (refPath != null) {
+            final wave = sherpa_onnx.readWave(refPath);
+            reference = wave.samples;
+            referenceRate = wave.sampleRate;
+          }
           tts = sherpa_onnx.OfflineTts(_config(model,
               (files['paths'] as Map).cast<String, String>(), tuning,
               msg['numThreads'] as int));
@@ -245,6 +254,8 @@ void _workerMain(SendPort toMain) {
               sid: msg['sid'] as int,
               speed: msg['speed'] as double,
               numSteps: (tuning['steps'] ?? 5).toInt(),
+              referenceAudio: reference,
+              referenceSampleRate: referenceRate,
               extra: model == VoiceModel.supertonic ? const {'lang': 'en'} : const {},
             ),
           );
@@ -313,6 +324,19 @@ sherpa_onnx.OfflineTtsConfig _config(VoiceModel model, Map<String, String> f,
           ttsJson: at('ttsJson'),
           unicodeIndexer: at('unicodeIndexer'),
           voiceStyle: at('voiceStyle'),
+        ),
+        numThreads: numThreads,
+        debug: false,
+      ),
+    VoiceModel.pocket => sherpa_onnx.OfflineTtsModelConfig(
+        pocket: sherpa_onnx.OfflineTtsPocketModelConfig(
+          lmFlow: at('lmFlow'),
+          lmMain: at('lmMain'),
+          encoder: at('encoder'),
+          decoder: at('decoder'),
+          textConditioner: at('textConditioner'),
+          vocabJson: at('vocabJson'),
+          tokenScoresJson: at('tokenScoresJson'),
         ),
         numThreads: numThreads,
         debug: false,

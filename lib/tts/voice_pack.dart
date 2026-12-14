@@ -14,7 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 /// The model families sherpa-onnx can run, each configured differently.
-enum VoiceModel { kokoro, kitten, piper, supertonic }
+enum VoiceModel { kokoro, kitten, piper, supertonic, pocket }
 
 class VoicePack {
   final String id;
@@ -58,7 +58,9 @@ class VoicePack {
   });
 
   /// Piper, Kitten and Kokoro turn text into phonemes with espeak-ng.
-  bool get needsEspeak => model != VoiceModel.supertonic;
+  /// Supertonic and Pocket carry their own tokenisers.
+  bool get needsEspeak =>
+      model != VoiceModel.supertonic && model != VoiceModel.pocket;
 
   List<(String, Uri)> get downloads => [
         for (final f in files)
@@ -88,6 +90,15 @@ class Voice {
   /// a warm-up phrase and to label the voice.
   final String lang;
 
+  /// Pocket: file name of the reference clip (inside the pack) whose voice
+  /// is imitated. Null for every other model.
+  final String? referenceFile;
+
+  /// False until the voice has been heard on a real phone. It was verified
+  /// on Windows (a real synthesis ran) but not yet on Android, so the
+  /// picker says so on phones. Existing voices are known to work there.
+  final bool phoneChecked;
+
   const Voice({
     required this.id,
     required this.name,
@@ -98,6 +109,8 @@ class Voice {
     this.noiseScaleW = 0.8,
     this.steps = 5,
     this.lang = 'en',
+    this.referenceFile,
+    this.phoneChecked = true,
   });
 }
 
@@ -379,6 +392,28 @@ class VoiceStore {
     await done.writeAsString('1');
   }
 
+  /// Bytes on disk for an installed [pack] (including any `.part` file of
+  /// an interrupted download), 0 when nothing is there.
+  Future<int> installedBytes(VoicePack pack) async {
+    final dir = _packDir(pack);
+    if (!await dir.exists()) return 0;
+    var total = 0;
+    await for (final e in dir.list(recursive: true)) {
+      if (e is File) total += await e.length();
+    }
+    return total;
+  }
+
+  /// Bytes taken by the pronunciation data shared by all espeak voices.
+  Future<int> sharedEspeakBytes() async {
+    if (!await _sharedEspeak.exists()) return 0;
+    var total = 0;
+    await for (final e in _sharedEspeak.list(recursive: true)) {
+      if (e is File) total += await e.length();
+    }
+    return total;
+  }
+
   Future<void> remove(VoicePack pack) async {
     final dir = _packDir(pack);
     if (await dir.exists()) await dir.delete(recursive: true);
@@ -429,7 +464,27 @@ class VoiceStore {
             total == 0 ? 0 : ((start + bytes) / total).clamp(0, 1).toDouble());
       }, cancel: cancel);
       await partial.rename(target.path);
+      await _rejectTextModel(target);
       done += await target.length();
+    }
+  }
+
+  /// A model file that is really a web page, an error message or a Git LFS
+  /// pointer (what a proxy or a bad link hands back with HTTP 200) must not
+  /// be kept: it would only fail later with a cryptic load error.
+  Future<void> _rejectTextModel(File file) async {
+    if (!file.path.endsWith('.onnx')) return;
+    final raf = await file.open();
+    final List<int> head;
+    try {
+      head = await raf.read(64);
+    } finally {
+      await raf.close();
+    }
+    if (looksLikeText(head)) {
+      await file.delete();
+      throw StateError('${p.basename(file.path)} is not a voice model (the '
+          'server sent text instead). Try again later.');
     }
   }
 
@@ -541,6 +596,25 @@ class VoiceStore {
           'voiceStyle': find((n) => n == 'voice.bin', 'voice.bin'),
         });
         tuning['steps'] = voice.steps;
+      case VoiceModel.pocket:
+        paths.addAll({
+          'lmFlow': find((n) => onnx(n, 'lm_flow'), 'lm_flow .onnx'),
+          'lmMain': find((n) => onnx(n, 'lm_main'), 'lm_main .onnx'),
+          'encoder': find((n) => onnx(n, 'encoder'), 'encoder .onnx'),
+          'decoder': find((n) => onnx(n, 'decoder'), 'decoder .onnx'),
+          'textConditioner':
+              find((n) => onnx(n, 'text_conditioner'), 'text conditioner'),
+          'vocabJson': find((n) => n == 'vocab.json', 'vocab.json'),
+          'tokenScoresJson':
+              find((n) => n == 'token_scores.json', 'token_scores.json'),
+        });
+        // Pocket speaks in the voice of a short reference clip. A clip the
+        // voice names is looked up inside the pack (curated voices ship
+        // as plain files in the repo); none = the model's own default.
+        final ref = voice.referenceFile;
+        if (ref != null) {
+          paths['reference'] = find((n) => n == ref, 'reference clip $ref');
+        }
     }
     return VoiceFiles(pack.model, paths, voice.speakerId, tuning,
         lang: voice.lang);
@@ -618,6 +692,12 @@ class VoiceStore {
     }
   }
 }
+
+/// True when [bytes] (the start of a file) are all printable ASCII or
+/// whitespace: an ONNX model starts with binary protobuf, never plain text.
+bool looksLikeText(List<int> bytes) =>
+    bytes.isNotEmpty &&
+    bytes.every((b) => (b >= 0x20 && b < 0x7f) || b == 0x09 || b == 0x0a || b == 0x0d);
 
 /// One `metadata_props` entry (field 14 of ONNX's ModelProto, a
 /// key/value message) in protobuf wire format.
