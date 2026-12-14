@@ -26,8 +26,7 @@ Findings:
   `tts_config.dart`), so synthesis is plausible without upgrading. Unverified: model repo and file names, int8 size,
   speed on a phone, whether the Android arm64 and Windows native libs include it. It must not be listed until a real
   synthesis has run on both platforms.
-- Voice cloning: exposed through `referenceAudio` only. Needs recording/import UI, consent copy, a latency test on a
-  phone. Do not advertise until tested.
+- Voice cloning: built as import-a-WAV cloning on Pocket, see `docs/voice-cloning.md` (Windows verified; Android awaiting device verification).
 - Existing Alan installs live under `voices/vits-piper-en_GB-alan-medium`; any new layout must keep reading that folder.
 - Audio cache is stamped with a `voice` marker per chapter; a new engine/voice id must not collide with existing ids.
 - `sherpa_onnx` upgrade is NOT needed for this and stays pinned (AGENTS rule 9).

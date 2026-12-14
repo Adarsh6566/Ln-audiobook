@@ -80,6 +80,10 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   /// Voices added from Hugging Face links.
   final List<Voice> customVoices = [];
 
+  /// Voices cloned from the user's own recordings. Not saved in
+  /// settings.json: they are rebuilt from voice_clones/ at start-up.
+  final List<Voice> cloneVoices = [];
+
   Settings._(this._file, this._secure, {required this.threads});
 
   static Future<Settings> load(Directory dir,
@@ -170,9 +174,9 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
 
   bool get hasApiKey => apiKey != null && apiKey!.isNotEmpty;
 
-  List<Voice> get allVoices => [...voiceCatalog, ...customVoices];
+  List<Voice> get allVoices => [...voiceCatalog, ...customVoices, ...cloneVoices];
 
-  Voice get voice => voiceById(voiceId, extra: customVoices);
+  Voice get voice => voiceById(voiceId, extra: [...customVoices, ...cloneVoices]);
 
   Future<void> setApiKey(String? key) async {
     final k = key?.trim();
@@ -254,6 +258,15 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     this.highlightStrength =
         (highlightStrength ?? this.highlightStrength).clamp(0.5, 1.5);
     await _save();
+  }
+
+  /// Replaces the cloned voices (called by CloneService when profiles
+  /// change). They are not persisted here.
+  void setCloneVoices(List<Voice> voices) {
+    cloneVoices
+      ..clear()
+      ..addAll(voices);
+    notifyListeners();
   }
 
   Future<void> addCustomVoice(Voice voice) async {

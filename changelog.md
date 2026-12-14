@@ -5,6 +5,8 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+## 0.7.0+16 — 2026-12-15
+
 ### Changed: reading screen
 - Quieter, flatter look: no gradient fade over the text, no shadow on the transport sheet, a hairline edge instead; a quick fade between chapters (none with reduced motion).
 - Top bar is now close, title (book and chapter), Chapters, Text settings and a menu. "Aa" moved from the transport chips to the top bar.
@@ -20,6 +22,15 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 - New optional settings keys: `readerMargin`, `paragraphSpacing`, `textAlign`. Older `settings.json` files load unchanged (`wideMargins` maps onto the margin level). Imported fonts live in `fonts/` with their own `index.json`.
 - Display-only: sentence splitting, highlight positions and cached audio are untouched, so `Library.audioFormat` is not bumped.
 - Awaiting device verification: file picker and font rendering on an Android phone (unit and widget tests only).
+### Added
+- Voice cloning (Settings → Voice management → Voice cloning). Import a WAV of your own voice (or one you have permission to use), name it, and it becomes a narrator in the voice list under "Pocket". Everything happens on the device; the recording never leaves it. A plain-language explainer and consent step come first, the recording is checked (silence, length, clipping, noise, format) and cleaned up (mono, 24 kHz, trimmed, levelled), and profiles can be tried, used, renamed and deleted. Needs a one-time 198 MB download of the Pocket TTS model (`csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26`, CC BY 4.0).
+- Limits shown in the app: English only; an imitation; about 300 MB more memory while speaking; slower than the preset voices.
+- Closing punctuation is added to text sent to cloned voices and over-long output is cut: on Windows, unpunctuated lines such as "Hello world" sometimes ran on for 38 seconds. Preset voices are untouched; no cache version change.
+- WAV only for now (MP3/M4A/FLAC are recognised and refused with advice); no in-app recording.
+- Details, measurements and open items: docs/voice-cloning.md.
+
+### Not device-tested
+- Everything about cloning on an Android phone (download, speed, memory, file picking, preview, background playback). Verified on Windows by unit, widget and a gated real-synthesis test; nobody has listened to how closely a clone resembles its speaker.
 
 ## 0.6.0+15 — 2026-12-14
 

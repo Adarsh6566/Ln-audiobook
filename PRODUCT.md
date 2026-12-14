@@ -23,6 +23,7 @@ The single owner (the code and docs refer to "your phone", "ColorOS", Telugu con
 | Sentence-by-sentence reading with look-ahead (8 min), pauses between sentences/paragraphs/scene breaks, loudness normalisation | Working | `lib/reader/`, `lib/audio/` |
 | Resume: per-book position plus a bookmark in every chapter left part-way | Working | `lib/library/library.dart` |
 | Voices: Alan, Norman (Piper, en), Sam, Ava (Supertonic), Michael (Kokoro), three Telugu Piper voices; each downloaded on demand from Hugging Face | Working (engine tests run real models on PC). Real-phone speed per voice: **unknown** from the repo; the catalog text claims Michael is "slow to start on most phones". | `lib/tts/` |
+| Voice cloning: make a narrator from your own WAV recording (Pocket TTS, on device, English only) | Built; Windows-verified, **awaiting phone verification** (`docs/voice-cloning.md`) | `lib/tts/clone_*.dart`, `ui/voice_cloning_screen.dart` |
 | Custom voice by pasting a Hugging Face repo link (any sherpa-onnx model) | Working (code + `voice_install_test`); untested against arbitrary repos | `lib/tts/custom_voice.dart` |
 | Add web link: fetch a chapter page, extract the story text, follow "next" links as you listen, cache chapters | Working | `lib/web/`, `lib/ui/add_link_screen.dart` |
 | Text extraction ladder: saved per-site recipe → Claude Haiku picks blocks (needs API key) → offline heuristic | Working | `lib/web/chapter_extractor.dart` |

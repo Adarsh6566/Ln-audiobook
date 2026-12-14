@@ -183,6 +183,27 @@ final kittenVoices = <Voice>[
   ),
 ];
 
+/// The Pocket TTS model used by cloned voices. Not a voice itself (the model
+/// has no default voice; it speaks in the voice of a reference clip), so it
+/// is not in [voiceCatalog]. Files and sizes read from the live Hugging Face
+/// repo on 2026-12-15; the repo's `test_wavs/` clips are deliberately not
+/// downloaded. Weights are CC-BY-4.0 (attribution in Settings, Voice cloning).
+const pocketPack = VoicePack(
+  id: 'sherpa-onnx-pocket-tts-int8-2026-01-26',
+  model: VoiceModel.pocket,
+  sizeMb: 198,
+  hfRepo: 'csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26',
+  files: [
+    'lm_flow.int8.onnx',
+    'lm_main.int8.onnx',
+    'encoder.onnx',
+    'decoder.int8.onnx',
+    'text_conditioner.onnx',
+    'vocab.json',
+    'token_scores.json',
+  ],
+);
+
 const defaultVoiceId = 'alan';
 
 Voice voiceById(String? id, {List<Voice> extra = const []}) => [
