@@ -49,6 +49,22 @@ void main() {
     expect(find.text('Chapter 900: Title 900'), findsNothing);
   });
 
+  for (final width in [320.0, 360.0, 411.0, 1000.0]) {
+    testWidgets('Go to… and Current share one row at width $width',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pump(tester, _book(30));
+      final goTo = tester.getRect(find.widgetWithText(OutlinedButton, 'Go to…'));
+      final cur = tester.getRect(find.widgetWithText(OutlinedButton, 'Current'));
+      expect(goTo.top, cur.top, reason: 'same row');
+      expect(goTo.height, cur.height);
+      expect(goTo.width, closeTo(cur.width, 0.5));
+      expect(cur.left - goTo.right, closeTo(8, 0.5), reason: 'even gap');
+      expect(tester.takeException(), isNull, reason: 'no overflow');
+    });
+  }
+
   testWidgets('filters by title and by chapter number', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
