@@ -753,6 +753,23 @@ ${withNext ? '<a href="/ch${n + 1}">Next Chapter</a>' : ''}
         'Martial World');
   });
 
+  group('background playback off', () {
+    test('pauses and keeps the position when the app leaves the screen',
+        () async {
+      final r = reader(FakeSource(2));
+      await r.open(book);
+      await until(() => r.queued.length == 8, 'all sentences');
+      expect(out.playing, isTrue);
+      await r.pauseForBackground();
+      expect(out.playing, isFalse);
+      expect(events.any((e) => e.contains('background playback is off')), isTrue);
+      // Already paused: a second call is a no-op, not a second log line.
+      final before = events.length;
+      await r.pauseForBackground();
+      expect(events.length, before);
+    });
+  });
+
   group('sleep timer', () {
     test('a timer pauses playback and clears itself', () async {
       final r = reader(FakeSource(2));

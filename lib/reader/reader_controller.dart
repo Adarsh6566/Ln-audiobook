@@ -293,6 +293,16 @@ class ReaderController extends ChangeNotifier {
     await jumpTo(sentence > 2 || ch.index == 0 ? ch.index : ch.index - 1, 0);
   }
 
+  /// Pauses when the app leaves the foreground because the user switched
+  /// screen-off playback off in Settings. Does nothing if already paused.
+  Future<void> pauseForBackground() async {
+    if (_disposed || !out.playing || out.isCompleted) return;
+    log('Paused: background playback is off in Settings');
+    await out.pause();
+    await savePosition();
+    _flushStats(force: true);
+  }
+
   Future<void> togglePlay() async {
     log(out.playing && !out.isCompleted ? 'You pressed pause' : 'You pressed play');
     if (out.playing && !out.isCompleted) {

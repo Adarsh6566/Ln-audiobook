@@ -273,6 +273,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const _Section(
                   'Background playback', Icons.battery_charging_full_outlined),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Keep playing with the screen off'),
+                subtitle: const Text(
+                    'On: reading continues when you lock the phone or switch '
+                    'apps. Off: it pauses when the app leaves the screen, and '
+                    'Play carries on from the same sentence.'),
+                value: _s.settings.backgroundPlayback,
+                onChanged: (v) => _s.settings.update(backgroundPlayback: v),
+              ),
               // A phone matter: hidden on Windows, and until the check
               // answers on Android. The card below hides itself on Windows.
               if (Platform.isAndroid && _unrestricted != null)

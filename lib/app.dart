@@ -33,6 +33,9 @@ class _AudiobookAppState extends State<AudiobookApp> {
       onHide: () {
         s.playbackLog.add('App in the background (or screen off)');
         s.reader.savePosition();
+        // The user turned screen-off playback off: pause instead of carrying
+        // on in the background. The position was just saved, so Play resumes.
+        if (!s.settings.backgroundPlayback) s.reader.pauseForBackground();
       },
       onShow: () => s.playbackLog.add('App in the foreground'),
     );

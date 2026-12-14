@@ -58,6 +58,15 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   /// Size of the chapter text on the reading screen.
   double textSize = 18;
 
+  /// Keep reading when the app is left or the screen turns off. When off,
+  /// playback pauses as the app goes to the background (Android and Windows).
+  /// On by default: it is how the app has always behaved.
+  bool backgroundPlayback = true;
+
+  /// The user closed the "keep reading with the screen off" card without
+  /// choosing. It stays gone; Settings → Background playback still offers it.
+  bool backgroundPromptDismissed = false;
+
   /// Voices added from Hugging Face links.
   final List<Voice> customVoices = [];
 
@@ -111,6 +120,11 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         if (savedBg != null && savedBg.isNotEmpty) {
           s.readerBackground = savedBg;
         }
+        s.backgroundPlayback =
+            json['backgroundPlayback'] as bool? ?? s.backgroundPlayback;
+        s.backgroundPromptDismissed = json['backgroundPromptDismissed']
+                as bool? ??
+            s.backgroundPromptDismissed;
         s.textSize =
             ((json['textSize'] as num?)?.toDouble() ?? s.textSize)
                 .clamp(14, 30)
@@ -172,6 +186,8 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
     double? lineSpacing,
     bool? wideMargins,
     double? highlightStrength,
+    bool? backgroundPlayback,
+    bool? backgroundPromptDismissed,
   }) async {
     this.textSize = (textSize ?? this.textSize).clamp(14, 30).toDouble();
     this.threads = (threads ?? this.threads).clamp(1, 16).toInt();
@@ -201,6 +217,9 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         : shelfSort;
     this.lineSpacing = (lineSpacing ?? this.lineSpacing).clamp(0.8, 1.4);
     this.wideMargins = wideMargins ?? this.wideMargins;
+    this.backgroundPlayback = backgroundPlayback ?? this.backgroundPlayback;
+    this.backgroundPromptDismissed =
+        backgroundPromptDismissed ?? this.backgroundPromptDismissed;
     this.highlightStrength =
         (highlightStrength ?? this.highlightStrength).clamp(0.5, 1.5);
     await _save();
@@ -241,6 +260,8 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'lineSpacing': lineSpacing,
       'wideMargins': wideMargins,
       'highlightStrength': highlightStrength,
+      'backgroundPlayback': backgroundPlayback,
+      'backgroundPromptDismissed': backgroundPromptDismissed,
       'customVoices': [for (final v in customVoices) voiceToJson(v)],
     }));
     await tmp.rename(_file.path); // atomic: never a half-written settings

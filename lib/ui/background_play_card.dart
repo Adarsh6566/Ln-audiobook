@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../services/app_services.dart';
 import '../services/background_play.dart';
 
 /// Asks to be exempt from battery optimisation so reading keeps going with
@@ -47,7 +48,13 @@ class _BackgroundPlayCardState extends State<BackgroundPlayCard> {
   Widget build(BuildContext context) {
     final ok = _unrestricted;
     // A phone matter: on Windows nothing stops the app in the background.
+    final settings = AppServices.instance.settings;
     if (!Platform.isAndroid || ok == null || (ok && !widget.alwaysShow)) {
+      return const SizedBox.shrink();
+    }
+    // Closed with the X: never nag again from the shelf. Settings still shows it.
+    if (!widget.alwaysShow &&
+        (settings.backgroundPromptDismissed || !settings.backgroundPlayback)) {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
@@ -67,6 +74,12 @@ class _BackgroundPlayCardState extends State<BackgroundPlayCard> {
                         : 'Keep reading with the screen off',
                     style: theme.textTheme.titleMedium),
               ),
+              if (!widget.alwaysShow)
+                IconButton(
+                  tooltip: 'Not now',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => settings.update(backgroundPromptDismissed: true),
+                ),
             ]),
             const SizedBox(height: 8),
             Text(ok
@@ -75,9 +88,11 @@ class _BackgroundPlayCardState extends State<BackgroundPlayCard> {
                     'afterwards), or another app plays audio. If it still '
                     'stops, also turn on "Allow background activity" in the '
                     'app\'s battery settings.'
-                : 'Your phone may stop apps in the background to save battery, '
-                    'which would cut off reading. Allow Audiobook to run in the '
-                    'background so it only stops when you pause.'),
+                : 'Some phones stop apps in the background to save battery, '
+                    'which would cut off reading when the screen turns off. '
+                    'Allowing it only lets Audiobook keep playing the book you '
+                    'started; it does nothing while you are not listening. '
+                    'You can skip this and change it later in Settings.'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, children: [
               if (!ok)
