@@ -5,6 +5,28 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### Added
+- Voices are grouped by engine (Piper, Kitten, Kokoro, Supertonic). The voice
+  list shows each voice's language, download size, installed state, real size
+  on disk, live download percentage, Retry after a failed download, and Delete,
+  with an "Active voice / engine" banner on top.
+- Four Kitten voices (Kitten Nano: Finn, Jude, Wren; Kitten Mini: Finn (Mini)),
+  from `csukuangfj2/kitten-nano-en-v0_8-int8` and `kitten-mini-en-v0_8`. Each
+  ran a real synthesis on Windows; they are marked "not yet checked on phones".
+- Settings regrouped: TTS engine, Playback, Reading, Appearance, Background
+  playback, Smart features, Storage and downloads (voice and generated-audio
+  sizes, with a Clear button), Voice management (Voices, Voice Lab). No setting
+  was added or renamed in the saved file.
+- A downloaded model that is really a web page or text is now rejected and
+  deleted instead of failing later at load.
+- Engine plumbing for Pocket TTS (model type, files, reference clip). It is
+  **not offered**: see docs/tts-engines.md.
+
+### Not device-tested
+- Kitten voices and the new voice list/Settings on an Android phone.
+- The Windows UI smoke test could not build here (NuGet missing for the
+  webview plugin); unit and widget tests pass.
+
 ## 0.5.2+14 — 2026-12-14
 
 ### Changed

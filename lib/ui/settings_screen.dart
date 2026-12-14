@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../services/app_services.dart';
 import '../services/background_play.dart';
+import '../services/disk_usage.dart';
+import '../tts/engines.dart';
 import 'background_play_card.dart';
+import 'clear_audio.dart';
 import 'playback_log_screen.dart';
 import 'theme.dart';
 import 'stats_screen.dart';
@@ -15,14 +18,14 @@ import 'widgets/app_nav.dart';
 
 // Settings: one scrolling page of grouped preferences. Every behaviour
 // already existed; only the grouping is new:
-//  1. Voice & playback   narrator, speed, continue-to-next
-//  2. Reading            reader face/backdrop, titles on covers
-//  3. Appearance         mode, accent, dynamic colour
-//  4. Background play    battery card + Allowed/Restricted status
+//  1. TTS engine         active engine and voice (picked in Voices)
+//  2. Playback           speed, continue-to-next
+//  3. Reading, Appearance
+//  4. Background play    screen-off switch, battery card + status
 //  5. Smart features     optional API key (one key covers everything;
 //                        there are no per-feature switches in the model)
-//  6. Storage & data     audio note, trash, destructive actions last
-//  7. Advanced           Voice Lab (threads live there, not here)
+//  6. Storage and downloads  voice and audio-cache sizes, trash, stats
+//  7. Voice management   download/delete voices, Voice Lab (threads, bench)
 //  8. Help & about       playback log, version, licences
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -36,11 +39,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final _key = TextEditingController(text: _s.settings.apiKey ?? '');
   bool _showKey = false;
   bool? _unrestricted;
+  int? _downloadsBytes;
+  int? _audioBytes;
 
   @override
   void initState() {
     super.initState();
     _checkBattery();
+    _loadSizes();
+  }
+
+  /// Sizes are measured off the build path and shown when they arrive.
+  Future<void> _loadSizes() async {
+    final downloads = await _s.voice.downloadsBytes();
+    final audio = await _s.library.audioBytes();
+    if (!mounted) return;
+    setState(() {
+      _downloadsBytes = downloads;
+      _audioBytes = audio;
+    });
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => screen));
+    if (mounted) _loadSizes(); // downloads or deletes may have happened
   }
 
   @override
@@ -118,19 +141,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
             children: [
-              const _Section('Voice and playback', Icons.headphones_rounded),
+              const _Section('TTS engine', Icons.record_voice_over_outlined),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.record_voice_over_outlined),
-                title: const Text('Voice'),
-                subtitle: const Text('Narrator for all books'),
-                trailing: Text(_s.voice.voice.name,
-                    style: theme.textTheme.bodyMedium),
-                onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const VoicesScreen())),
+                leading: const Icon(Icons.graphic_eq_rounded),
+                title: Text('Active voice: ${_s.voice.voice.name}'),
+                subtitle: Text(
+                    '${engineOfVoice(_s.voice.voice).label} engine · '
+                    '${languageName(_s.voice.voice.lang)}'
+                    '${_s.voice.installed ? '' : ' · not downloaded yet'}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(const VoicesScreen()),
               ),
+              Text(
+                'Voices are grouped by engine (Piper, Kitten, Kokoro, '
+                'Supertonic). Only the engine of the voice you pick is loaded, '
+                'and nothing downloads until you ask.',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.outline),
+              ),
+              const _Section('Playback', Icons.headphones_rounded),
               DropdownButtonFormField<double>(
                 initialValue: speedValue,
                 decoration:
@@ -372,9 +402,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.outline),
               ),
-              const _Section('Storage and data', Icons.storage_rounded),
-              const Text('Generated audio lives on this phone and rebuilds '
-                  'as you listen. Manage it in Voice Lab (see Advanced below).'),
+              const _Section('Storage and downloads', Icons.storage_rounded),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.download_done_outlined),
+                title: const Text('Voice downloads'),
+                subtitle: Text(_downloadsBytes == null
+                    ? 'Measuring…'
+                    : '${formatBytes(_downloadsBytes!)} for '
+                        '${_s.voice.installedPackCount} downloaded '
+                        '${_s.voice.installedPackCount == 1 ? 'model' : 'models'}'
+                        ' — manage under Voice management'),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.delete_sweep_outlined),
+                title: const Text('Generated audio'),
+                subtitle: Text(_audioBytes == null
+                    ? 'Measuring…'
+                    : '${formatBytes(_audioBytes!)} cached. Your books and '
+                        'your place stay; it rebuilds as you listen.'),
+                trailing: TextButton(
+                  onPressed: () async {
+                    if (await confirmAndClearAudio(context)) _loadSizes();
+                  },
+                  child: const Text('Clear'),
+                ),
+              ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.insights_outlined),
@@ -404,17 +458,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const Text('The AI will look at each site afresh'),
                 onTap: _forgetPatterns,
               ),
-              const _Section('Advanced', Icons.tune_outlined),
+              const _Section('Voice management', Icons.library_music_outlined),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('Voices'),
+                subtitle: const Text(
+                    'Download, delete or add voices; pick the narrator'),
+                onTap: () => _open(const VoicesScreen()),
+              ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.memory_outlined),
                 title: const Text('Voice Lab'),
-                subtitle: const Text(
-                    'Try voices, CPU threads, speed test, audio files'),
-                onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const VoiceLabScreen())),
+                subtitle: const Text('Try voices, CPU threads, speed test'),
+                onTap: () => _open(const VoiceLabScreen()),
               ),
               const _Section('Help and about', Icons.help_outline),
               ListTile(

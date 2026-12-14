@@ -40,7 +40,7 @@ Reading pipeline:
 | `lib/reader/chapter_source.dart` | `WebChapterSource`: cache → fetch → browser fallback → extract; follows "next" links; handles `#part-N` fragments. |
 | `lib/reader/utterances.dart` | Utterance/pause model. Changing it invalidates cached audio (see below). |
 | `lib/library/library.dart` | `Book`, `ChapterRef`, `BookKind {web, epub, pdf, photos}`, `Library` (JSON shelf, chapter cache, audio files, `audioFormat`). |
-| `lib/tts/` | `voice_catalog.dart` (voices), `voice_pack.dart` (download/install, Piper conversion), `tts_engine.dart` (isolate worker), `custom_voice.dart` (HF link voices). |
+| `lib/tts/` | `engines.dart` (engine grouping, Pocket gate), `voice_catalog.dart` (voices), `voice_pack.dart` (download/install, Piper conversion), `tts_engine.dart` (isolate worker), `custom_voice.dart` (HF link voices). |
 | `lib/text/` | `sentences.dart` (splitting, speech units), `numbers.dart`, `telugu.dart`. |
 | `lib/audio/` | `wav.dart`, `loudness.dart`. |
 | `lib/web/` | `page_fetcher`, `browser_fetcher` (headless WebView), `page_blocks` → `heuristic` / `ai_finder` / `site_recipes` → `chapter_extractor`; `chapter_splitter`. |

@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import '../bench/voice_benchmark.dart';
 import '../player/player_controls.dart';
 import '../services/app_services.dart';
+import 'clear_audio.dart';
 import 'theme.dart';
 import 'voice_picker.dart';
 
@@ -177,31 +178,8 @@ class _VoiceLabScreenState extends State<VoiceLabScreen> {
     );
   }
 
-  Future<void> _clearAudio(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Clear generated audio?'),
-        content: const Text('Only the generated speech goes. Your books and '
-            'your place stay, and audio rebuilds as you listen.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Clear')),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
-    await _s.reader.close();
-    await _s.library.deleteAudio();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Generated audio cleared')));
-    }
-  }
+  Future<void> _clearAudio(BuildContext context) =>
+      confirmAndClearAudio(context);
 
   Widget _resultCard(BuildContext context, BenchmarkResult r) {
     final verdict = r.rtf < 0.8
