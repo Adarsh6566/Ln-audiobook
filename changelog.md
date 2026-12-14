@@ -5,6 +5,30 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+## 0.5.1+13 — 2026-12-14
+
+### Added
+- Sleep timer in the reader menu: 15, 30, 45 or 60 minutes, a custom length,
+  or "After this chapter". A countdown chip shows in the reader. If the phone
+  delays the timer, the next sentence still stops playback.
+- Speed and voice are remembered per book. Changing speed in the reader saves
+  it for that book only; the default in Settings is untouched, and books with
+  no saved choice use it. "Voice" in the reader menu picks a voice for the
+  open book; cached audio is kept (no regeneration).
+- Listening statistics (Settings): time actually listened, chapters and books
+  finished, last 7 days. Stored on the device only.
+- Library sort by "Date added".
+
+### Changed
+- UI redesign: new theme, navigation, library screen and mini player.
+- Settings shows the correct version (it was hard-coded to 0.5.0+12).
+
+### Known / not yet device-tested
+- Sleep timer behaviour with the screen off under battery optimisation.
+- Per-book voice switch and the countdown chip on a real phone.
+
+### Earlier, shipped in this release
+
 ### 2026-11-20 — Fix #12: photo/EPUB/PDF import hardening (user to verify on device)
 - Photo reorder verified against the Flutter 3.50 SDK: `onReorderItem`
   already adjusts for the removed item, so the plain
