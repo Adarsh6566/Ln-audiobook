@@ -5,6 +5,8 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+## 0.7.1+17 — 2026-12-15
+
 ### Changed: every book opens on its chapter index and nothing plays by itself
 - Online novels, EPUBs and PDFs all open on the same chapter index (shelf tap, Find a book, Add link, new import). Before, a web novel went straight into the reader and started speaking, as did Find a book, Add link and the shelf's Resume button.
 - Opening a chapter or tapping **Resume reading** shows the reader at your saved place, paused; narration starts only when you press play. The chapter that is already playing is left playing, the mini player is unchanged, and picking a chapter in the reader's own list keeps playing if it was playing.
@@ -13,6 +15,10 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 - Not changed: `Library.audioFormat`, text extraction, chapter titles (PDF fallback stays "Pages 1–10"), progress, bookmarks and cached audio. `Book` JSON gains an optional per-chapter `page`; old shelves load unchanged.
 - Added `Library.addWebBook`, optional `autoplay` on `ReaderController.listenTo`/`jumpTo`, test seams on `BookIndexScreen`. Audit and decisions: `docs/index-first-audit.md`. Tests: `index_first_test.dart` plus additions to the EPUB, PDF and library compatibility tests.
 - Awaiting device verification: the flow on an Android phone (share from Chrome into Add link, live novel sites, background playback after pressing play) and the Windows smoke tests (`integration_test/`) were not run in this pass. `flutter test` has 10 failures, all in `golden_test.dart` (pixel mismatches that also occur on the untouched 0.7.0+16 checkout).
+### Added: MP3 voice samples for voice cloning
+- Voice cloning now accepts MP3 as well as WAV. Cause of the old rejection: the app only had a WAV decoder. MP3 is decoded on the device with a pure-Dart decoder (`glint_audio_pure` 0.7.0, MIT); nothing is uploaded. The decoded audio goes through the same mono / 24 kHz / trim / normalise preparation, and your file is left untouched.
+- MP3s at 32, 44.1 and 48 kHz work (almost all recorders and phones). Low-rate MP3s (24, 22.05, 16 kHz...) and M4A/AAC, FLAC, Ogg, WMA are refused with advice to export as WAV or a 44.1 kHz MP3; copy-protected files, damaged, empty, too-short and over-5-minute files get their own messages. Only the first 60 s of an MP3 is read.
+- Tests: MP3 fixtures (LAME, several rates and bitrates, mono and stereo, truncated, corrupt), an MP3 import widget test, and a gated end-to-end Pocket synthesis from an MP3 (passed on Windows). Awaiting device verification on Android.
 
 ## 0.7.0+16 — 2026-12-15
 

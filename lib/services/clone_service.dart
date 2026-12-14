@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import '../audio/audio_decode.dart';
 import '../audio/voice_sample.dart';
 import '../tts/clone_profiles.dart';
 import '../tts/voice_catalog.dart';
@@ -47,10 +48,10 @@ class ClipInspection {
       ];
 }
 
-/// Pure: decode, measure, validate and (if usable) prepare [bytes].
+/// Pure: decode (WAV or MP3), measure, validate and (if usable) prepare [bytes].
 ClipInspection inspectBytes(Uint8List bytes) {
   try {
-    final audio = decodeWav(bytes);
+    final audio = decodeAudio(bytes);
     final report = analyze(audio);
     final issues = validate(report);
     if (issues.any((i) => i.blocking)) {
@@ -69,7 +70,7 @@ ClipInspection inspectBytes(Uint8List bytes) {
 Future<ClipInspection> inspectBytesAsync(Uint8List bytes) {
   if (bytes.length > maxImportBytes) {
     return Future.value(const ClipInspection(
-        error: 'That file is too big. Import a WAV of 10 to 30 seconds.'));
+        error: 'That file is too big. Import a WAV or MP3 of 10 to 30 seconds.'));
   }
   return Isolate.run(_inspectTask(TransferableTypedData.fromList([bytes])));
 }

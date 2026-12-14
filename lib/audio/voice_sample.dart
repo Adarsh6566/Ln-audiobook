@@ -3,10 +3,11 @@
 /// Pure Dart (bytes in, samples out, no Flutter or IO) so it is unit-tested
 /// on generated WAVs.
 ///
-/// Why only WAV is decoded: there is no audio decoder in the app (playback
-/// uses the platform players, which cannot hand back samples), and adding
-/// one means native code that cannot be verified here. Other formats are
-/// recognised and refused with a message that says what to do instead.
+/// This file decodes WAV; MP3 is decoded in audio_decode.dart (pure-Dart
+/// decoder, no native code). Playback uses the platform players, which cannot
+/// hand back samples, so every other format (M4A/AAC, FLAC, Ogg...) is
+/// recognised from its bytes and refused with a message that says what to do
+/// instead.
 library;
 
 import 'dart:math' as math;
@@ -90,7 +91,10 @@ String? sniffOtherFormat(Uint8List b) {
   }
   if (at(0, 'fLaC')) return 'FLAC';
   if (at(0, 'OggS')) return 'Ogg';
-  if (at(4, 'ftyp')) return 'M4A/MP4';
+  if (at(4, 'ftyp')) return at(8, 'M4P ') ? 'M4A/MP4 (protected)' : 'M4A/MP4';
+  if (b.length > 3 && b[0] == 0x30 && b[1] == 0x26 && b[2] == 0xB2 && b[3] == 0x75) {
+    return 'WMA';
+  }
   if (at(0, 'FORM')) return 'AIFF';
   if (b.length > 3 && b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF) {
     return 'WebM/Matroska';
@@ -111,13 +115,19 @@ DecodedAudio decodeWav(Uint8List bytes) {
   String tag(int o) => String.fromCharCodes(bytes.sublist(o, o + 4));
   if (tag(0) != 'RIFF' || tag(8) != 'WAVE') {
     final other = sniffOtherFormat(bytes);
+    if (other == 'M4A/MP4 (protected)') {
+      throw const VoiceSampleError('This file is copy-protected (DRM), so '
+          'the app cannot read it. Use a recording you made yourself, as WAV '
+          'or MP3.');
+    }
     if (other != null) {
       throw VoiceSampleError('This is $other audio, which the app cannot read '
-          'yet. Convert it to a WAV file (any audio app can export one) and '
+          'yet. Export it as an MP3 or WAV file (any audio app can) and '
           'import that.');
     }
     throw const VoiceSampleError(
-        'That does not look like an audio file. Import a WAV recording.');
+        'That does not look like an audio file. Import a WAV or MP3 '
+        'recording.');
   }
 
   int? format, channels, rate, bits;
