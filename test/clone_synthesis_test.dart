@@ -124,4 +124,49 @@ void main() {
     expect(same, isFalse, reason: 'the reference clip must change the voice');
   }, skip: here ? false : 'Pocket, Alan and Norman packages not in ${root.path}',
       timeout: const Timeout(Duration(minutes: 6)));
+
+  // MP3 end to end. Two steps because encoding needs LAME (not in Dart):
+  //   CLONE_DUMP=<dir>  writes <dir>/alan.wav (a Pocket-free recording by Alan);
+  //   encode it, e.g. with tool/wav_to_mp3.py, to <dir>/alan.mp3 at 44.1 kHz;
+  //   CLONE_MP3=<dir>/alan.mp3 then clones from the MP3 and speaks with it.
+  test('dump a recording for MP3 encoding', () async {
+    final dir = Platform.environment['CLONE_DUMP']!;
+    await File(p.join(dir, 'alan.wav')).writeAsBytes(await recordingBy(alan));
+  }, skip: here && Platform.environment['CLONE_DUMP'] != null
+      ? false
+      : 'set CLONE_DUMP to a folder');
+
+  test('a cloned voice made from an MP3 speaks', () async {
+    final mp3 = await File(Platform.environment['CLONE_MP3']!).readAsBytes();
+    final inspected = inspectBytes(mp3);
+    expect(inspected.blocked, isFalse, reason: '${inspected.blockers}');
+    final wavClip = inspectBytes(
+        await File(p.join(File(Platform.environment['CLONE_MP3']!).parent.path,
+                'alan.wav'))
+            .readAsBytes());
+    // ignore: avoid_print
+    print('MP3 clip ${inspected.prepared!.seconds.toStringAsFixed(2)} s, '
+        'WAV clip ${wavClip.prepared!.seconds.toStringAsFixed(2)} s');
+    expect(inspected.prepared!.seconds,
+        closeTo(wavClip.prepared!.seconds, 1.0));
+
+    final tmp = Directory.systemTemp.createTempSync('clone_mp3');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final store = CloneProfileStore(Directory(p.join(tmp.path, 'c')));
+    final profile = await store.create('Alan mp3', inspected.prepared!);
+    final engine = await TtsEngine.start(
+        await VoiceStore.at(root).locate(store.voiceFor(profile)),
+        numThreads: 4, startTimeout: const Duration(minutes: 2));
+    addTearDown(engine.dispose);
+    const text = 'The rain had not stopped for three days.';
+    final r = await engine.synthesize(text);
+    // ignore: avoid_print
+    print('MP3 clone: ${r.audioSeconds.toStringAsFixed(1)} s in '
+        '${r.elapsed.inMilliseconds} ms');
+    expect(r.audioSeconds, inInclusiveRange(1.5, maxPlausibleSeconds(text)));
+    expect(r.samples.any((s) => s.abs() > 0.05), isTrue);
+  }, skip: here && Platform.environment['CLONE_MP3'] != null
+      ? false
+      : 'set CLONE_MP3 to an MP3 made from the dumped alan.wav',
+      timeout: const Timeout(Duration(minutes: 4)));
 }

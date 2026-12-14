@@ -111,7 +111,7 @@ void main() {
     await startImport(tester);
     expect(find.text('Before you import'), findsOneWidget);
     expect(find.textContaining('10 to 20 seconds'), findsOneWidget);
-    expect(find.textContaining('WAV file'), findsOneWidget);
+    expect(find.textContaining('WAV or MP3 file'), findsOneWidget);
     expect(find.textContaining('permission'), findsOneWidget);
 
     var button = tester.widget<FilledButton>(
@@ -142,14 +142,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(clones.profiles, isEmpty);
 
-    next = PickedClip('song.mp3', Uint8List.fromList('ID3\x04.........'.codeUnits));
+    next = PickedClip('song.m4a',
+        Uint8List.fromList('\x00\x00\x00\x20ftypM4A ......'.codeUnits));
     await startImport(tester);
     await agree(tester);
     await tester.pumpAndSettle();
-    expect(find.textContaining('MP3'), findsOneWidget);
+    expect(find.textContaining('M4A'), findsOneWidget);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(clones.profiles, isEmpty);
+  });
+
+  testWidgets('an MP3 can be imported, named and becomes a voice',
+      (tester) async {
+    await pump(tester);
+    next = PickedClip('Narration 1.mp3',
+        File('test/fixtures/voice_mp3/stereo_44k_128k.mp3').readAsBytesSync());
+    await startImport(tester);
+    await agree(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Name this voice'), findsOneWidget);
+    await tester.tap(find.text('Create voice'));
+    await tester.pump();
+    await until(tester, () => clones.profiles.isNotEmpty);
+    expect(clones.profiles.single.usable, isTrue);
+  });
+
+  testWidgets('an MP3 at a low sample rate is refused with advice',
+      (tester) async {
+    await pump(tester);
+    next = PickedClip('memo.mp3',
+        File('test/fixtures/voice_mp3/mono_22k_32k.mp3').readAsBytesSync());
+    await startImport(tester);
+    await agree(tester);
+    await tester.pumpAndSettle();
+    expect(find.text("This recording can't be used"), findsOneWidget);
+    expect(find.textContaining('22.05 kHz'), findsOneWidget);
+    expect(clones.profiles, isEmpty);
+  });
+
+  testWidgets('the explainer offers WAV and MP3', (tester) async {
+    await pump(tester);
+    await startImport(tester);
+    expect(find.textContaining('A WAV or MP3 file'), findsOneWidget);
   });
 
   testWidgets('import, name, list, hear, rename and delete a voice',
