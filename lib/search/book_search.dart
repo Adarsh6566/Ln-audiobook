@@ -37,6 +37,10 @@ class SearchHit {
   /// chosen.
   final Future<Uri> Function()? firstChapter;
 
+  /// The novel's own page, where its chapter list is read, when the source
+  /// knows it.
+  final Uri? indexUrl;
+
   /// A line about the hit, e.g. how many chapters it has.
   final String? note;
 
@@ -52,6 +56,7 @@ class SearchHit {
     this.coverUrl,
     this.downloadUrl,
     this.firstChapter,
+    this.indexUrl,
     this.note,
     this.needsReview = false,
   });
@@ -144,6 +149,7 @@ List<SearchHit> parseLightNovelSearch(
       source: 'lightnovel.to',
       note: chapters,
       coverUrl: img == null ? null : base.resolve(img),
+      indexUrl: novel,
       firstChapter: () async {
         final page = await fetch(novel);
         final first = lightNovelFirstChapter(page.html, page.url);

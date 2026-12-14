@@ -243,13 +243,7 @@ class ChapterIndexListState extends State<ChapterIndexList> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: dim ? TextStyle(color: theme.disabledColor) : null),
-      subtitle: status != null
-          ? Text(status)
-          : dim
-              ? const Text('Skipped when reading on')
-              : read
-                  ? const Text('Read')
-                  : null,
+      subtitle: _subtitle(chapter, status, dim: dim, read: read),
       selected: index == current,
       trailing: Icon(playing
           ? Icons.volume_up
@@ -260,6 +254,17 @@ class ChapterIndexListState extends State<ChapterIndexList> {
                   : Icons.play_circle_outline),
       onTap: () => widget.onOpen(index),
     );
+  }
+
+  /// "p. 12 · Bookmarked · 35% heard": the page (PDFs) leads, then the
+  /// listening state, or why a row is dimmed or ticked.
+  Widget? _subtitle(ChapterRef chapter, String? status,
+      {required bool dim, required bool read}) {
+    final state = status ??
+        (dim ? 'Skipped when reading on' : read ? 'Read' : null);
+    final page = chapter.page;
+    if (page == null && state == null) return null;
+    return Text([if (page != null) 'p. $page', ?state].join(' · '));
   }
 
   Widget _noMatches(BuildContext context) {

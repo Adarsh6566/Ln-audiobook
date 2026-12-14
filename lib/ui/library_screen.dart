@@ -730,20 +730,18 @@ Future<void> openReader(BuildContext context, Book book) async {
   final reader = AppServices.instance.reader;
   if (reader.book?.id != book.id || reader.status == ReaderStatus.idle) {
     if (!await confirmSwitch(context, book.title)) return;
-    await reader.open(book);
+    // The reader opens at the saved place, paused: play is the user's call.
+    await reader.open(book, autoplay: false);
   }
   if (!context.mounted) return;
   await Navigator.push(
       context, MaterialPageRoute(builder: (_) => const ReaderScreen()));
 }
 
-/// What tapping a book does: web novels open the reader, books with a
-/// chapter list open that list.
-Future<void> _openBook(BuildContext context, Book book) =>
-    book.kind == BookKind.web && !Library.isSplitPage(book)
-        ? openReader(context, book)
-        : Navigator.push(context,
-            MaterialPageRoute(builder: (_) => BookIndexScreen(book: book)));
+/// What tapping a book does: every kind opens its chapter index first. The
+/// reader is entered from there (or from Resume), never by the tap itself.
+Future<void> _openBook(BuildContext context, Book book) => Navigator.push(
+    context, MaterialPageRoute(builder: (_) => BookIndexScreen(book: book)));
 
 /// How far through the book you are (0..1), or null when the book has no
 /// known length: a web novel is fetched chapter by chapter as you go.

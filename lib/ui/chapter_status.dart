@@ -18,8 +18,9 @@ String? chapterStatus(Book book, int chapter, ReaderController reader) {
 
 /// Tapping another chapter or book while one is playing asks first instead
 /// of cutting it off. Returns whether to go ahead.
-Future<bool> confirmSwitch(BuildContext context, String target) async {
-  final reader = AppServices.instance.reader;
+Future<bool> confirmSwitch(BuildContext context, String target,
+    {ReaderController? reader}) async {
+  reader ??= AppServices.instance.reader;
   if (!reader.isRunning) return true;
   final playing = reader.chapter?.title ?? reader.book?.title ?? 'A chapter';
   final ok = await showDialog<bool>(

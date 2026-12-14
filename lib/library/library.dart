@@ -27,19 +27,26 @@ class ChapterRef {
   /// have no key and read as null.
   int? number;
 
-  ChapterRef(this.url, this.title, {this.skippable = false, this.number});
+  /// First page of the chapter in a PDF (1-based), when the file's outline
+  /// or contents gave one. Old shelves have no key and read as null.
+  int? page;
+
+  ChapterRef(this.url, this.title,
+      {this.skippable = false, this.number, this.page});
 
   Map<String, Object> toJson() => {
         'url': '$url',
         'title': title,
         if (skippable) 'skippable': true,
         if (number != null) 'number': number!,
+        if (page != null) 'page': page!,
       };
 
   factory ChapterRef.fromJson(Map json) => ChapterRef(
       Uri.parse(json['url'] as String), json['title'] as String,
       skippable: json['skippable'] as bool? ?? false,
-      number: json['number'] as int?);
+      number: json['number'] as int?,
+      page: json['page'] as int?);
 }
 
 /// Where a book's text comes from: chapters fetched from the web as you
@@ -348,6 +355,30 @@ class Library extends ChangeNotifier {
     return book;
   }
 
+  /// Puts a web novel on the shelf from one chapter's address without
+  /// downloading anything: its text is fetched when the chapter is opened,
+  /// and the index screen finds the rest of the chapter list. [indexUrl],
+  /// when the source knows the novel's own page, is where that list is read.
+  /// Returns the existing book if the chapter is already on the shelf.
+  Future<Book> addWebBook(Uri chapterUrl,
+      {required String title, Uri? indexUrl, bool continuous = true}) async {
+    for (final book in _books) {
+      final i = book.chapters.indexWhere((c) => c.url == chapterUrl);
+      if (i >= 0) return book;
+    }
+    final book = Book(
+      id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+      title: title,
+      chapters: [ChapterRef(chapterUrl, title)],
+      continuous: continuous,
+      tocUrl: indexUrl,
+    );
+    _assignCover(book);
+    _books.add(book);
+    await touch(book);
+    return book;
+  }
+
   /// Starts a book from one web page that holds several chapters (see
   /// [ChapterExtractor.extractChapters]); every part is saved now. If the
   /// page is already on the shelf, returns that book instead.
@@ -391,7 +422,7 @@ class Library extends ChangeNotifier {
     final refs = [
       for (final (i, c) in imported.chapters.indexed)
         ChapterRef(Uri(scheme: 'book', host: id, path: '/$i'), c.title,
-            skippable: c.skippable),
+            skippable: c.skippable, page: c.page),
     ];
     final firstStory = refs.indexWhere((r) => !r.skippable);
     final book = Book(
