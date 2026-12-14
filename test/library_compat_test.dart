@@ -348,4 +348,32 @@ void main() {
       expect(lib.byId('epub1')!.toJson().containsKey('speed'), isFalse);
     });
   });
+
+  group('chapter index fields (0.5.3)', () {
+    test('old shelves have no index and keep next-link behaviour', () async {
+      final lib = await _openWith(_v040);
+      final b = lib.byId('web1')!;
+      expect(b.tocUrl, isNull);
+      expect(b.tocCheckedAt, isNull);
+      expect(b.chapters.every((c) => c.number == null), isTrue);
+      expect(b.chapters, hasLength(2));
+      final json = b.toJson();
+      expect(json.containsKey('tocUrl'), isFalse);
+      expect(json.containsKey('tocCheckedAt'), isFalse);
+      expect((json['chapters'] as List).first, isNot(contains('number')));
+    });
+
+    test('index fields survive a save and reload', () async {
+      final lib = await _openWith(_v040);
+      final b = lib.byId('web1')!;
+      b.tocUrl = Uri.parse('https://www.royalroad.com/fiction/1/x');
+      b.tocCheckedAt = DateTime.parse('2026-12-01T00:00:00.000');
+      b.chapters.first.number = 1;
+      final again = Book.fromJson(b.toJson());
+      expect(again.tocUrl, b.tocUrl);
+      expect(again.tocCheckedAt, b.tocCheckedAt);
+      expect(again.chapters.first.number, 1);
+      expect(again.chapterIndex, 1);
+    });
+  });
 }

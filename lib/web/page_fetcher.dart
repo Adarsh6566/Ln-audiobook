@@ -14,6 +14,10 @@ class FetchedPage {
   const FetchedPage(this.url, this.html);
 }
 
+/// A page download: plain HTTP, or (for sites that refuse it) a real browser
+/// engine (see `BrowserFetcher`).
+typedef PageFetch = Future<FetchedPage> Function(Uri url);
+
 class SiteBlockedError implements Exception {
   final Uri url;
   final int status;

@@ -1,21 +1,20 @@
 /// Supplies chapter text to the reader: from the on-disk cache when it has
 /// been fetched before, otherwise by downloading and extracting the page.
-/// New chapters are discovered by following the previous chapter's "next".
+/// New chapters are discovered from the novel's stored index when the book
+/// has one (see `TocDiscoverer`), else by following the previous chapter's
+/// "next".
 library;
 
 import '../library/library.dart';
 import '../web/chapter_extractor.dart';
 import '../web/page_fetcher.dart';
+import '../web/toc_discoverer.dart';
 
 abstract interface class ChapterSource {
   /// Chapter [index] of [book], or null when the story has no further
   /// chapter (yet).
   Future<ExtractedChapter?> load(Book book, int index);
 }
-
-/// Fetches pages a site would refuse to plain HTTP, using a real browser
-/// engine (see `BrowserFetcher`).
-typedef PageFetch = Future<FetchedPage> Function(Uri url);
 
 /// Downloaded pages shorter than this are not story chapters (ads, index
 /// or login pages that happened to extract something).
@@ -52,12 +51,79 @@ class WebChapterSource implements ChapterSource {
   final PageFetch? browserFetch;
   final Future<ChapterExtractor> Function() extractor;
 
+  /// Reads a novel's chapter index; null turns index discovery off and the
+  /// source behaves exactly as before ("next" links only).
+  final TocDiscoverer? toc;
+
+  /// Optional AI helper that may only return a link to the index page.
+  final Future<Uri?> Function(Uri chapterUrl)? askAiForTocLink;
+
+  /// Index re-reads are spaced out so every visit past the end doesn't
+  /// download a whole paginated index.
+  final Duration tocRecheck;
+
+  FetchedPage? _lastPage;
+  final _tocBusy = <String>{};
+
   WebChapterSource({
     required this.library,
     required this.fetch,
     required this.extractor,
     this.browserFetch,
+    this.toc,
+    this.askAiForTocLink,
+    this.tocRecheck = const Duration(minutes: 10),
   });
+
+  /// Reads (or re-reads) [book]'s index and appends chapters not yet on the
+  /// shelf; progress and cached text stay put. Returns how many were added,
+  /// or null when no index could be found (the book keeps using "next"
+  /// links). Throws only when the book's known index page can't be read.
+  Future<int?> refreshIndex(Book book, {bool force = true}) async {
+    final discoverer = toc;
+    if (discoverer == null || book.kind != BookKind.web) return null;
+    if (!_tocBusy.add(book.id)) return null;
+    try {
+      final known = book.tocUrl;
+      TocResult? result;
+      if (known != null) {
+        result = await discoverer.discover(known);
+      } else {
+        if (book.chapters.isEmpty) return null;
+        final from = book.chapters[book.chapterIndex < book.chapters.length
+            ? book.chapterIndex
+            : 0]
+            .url;
+        final page = _lastPage;
+        result = await discoverer.discoverFromChapter(from,
+            chapterHtml: page != null && page.url == from ? page.html : null,
+            askAiForLink: askAiForTocLink == null
+                ? null
+                : () => askAiForTocLink!(from));
+      }
+      if (result == null || result.entries.isEmpty) {
+        book.tocCheckedAt = DateTime.now();
+        await library.save();
+        return null;
+      }
+      return await library.applyToc(book, result.tocUrl, result.entries);
+    } finally {
+      _tocBusy.remove(book.id);
+    }
+  }
+
+  /// Background, best-effort first discovery for a book that has never been
+  /// checked. Never throws: a failure just leaves the book on "next" links
+  /// (and stamps it so the attempt isn't repeated on every chapter).
+  void _discoverInBackground(Book book) {
+    if (toc == null || book.kind != BookKind.web || book.tocCheckedAt != null) {
+      return;
+    }
+    refreshIndex(book).then((_) {}, onError: (Object _) {
+      book.tocCheckedAt = DateTime.now();
+      library.save();
+    });
+  }
 
   @override
   Future<ExtractedChapter?> load(Book book, int index) async {
@@ -81,6 +147,19 @@ class WebChapterSource implements ChapterSource {
       // none, re-check that page in case a new chapter has been published.
       // This re-check is also how books learn about new chapters, so it
       // runs on every visit past the end (one download per open, no loop).
+      // With a stored index, re-read it first: new chapters show up there
+      // before the last chapter's page links to them.
+      if (book.tocUrl != null &&
+          toc != null &&
+          DateTime.now().difference(book.tocCheckedAt ?? DateTime(2000)) >
+              tocRecheck) {
+        try {
+          await refreshIndex(book);
+        } on Object {
+          // Fall back to the "next" link below.
+        }
+        if (index < book.chapters.length) return load(book, index);
+      }
       final prev = await load(book, index - 1);
       if (prev == null) return null;
       var next = prev.next;
@@ -106,6 +185,7 @@ class WebChapterSource implements ChapterSource {
     }
     await library.saveChapter(book, index, chapter);
     await library.save();
+    _discoverInBackground(book);
     return chapter;
   }
 
@@ -121,6 +201,7 @@ class WebChapterSource implements ChapterSource {
       if (browserFetch == null) rethrow;
       page = await browserFetch!(url);
     }
+    _lastPage = page;
     final part = RegExp(r'^part-(\d+)$').firstMatch(url.fragment);
     final chapters = await (await extractor())
         .extractChapters(page.html, page.url, split: part != null);

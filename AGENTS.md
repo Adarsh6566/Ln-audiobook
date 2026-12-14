@@ -43,7 +43,7 @@ Reading pipeline:
 | `lib/tts/` | `voice_catalog.dart` (voices), `voice_pack.dart` (download/install, Piper conversion), `tts_engine.dart` (isolate worker), `custom_voice.dart` (HF link voices). |
 | `lib/text/` | `sentences.dart` (splitting, speech units), `numbers.dart`, `telugu.dart`. |
 | `lib/audio/` | `wav.dart`, `loudness.dart`. |
-| `lib/web/` | `page_fetcher`, `browser_fetcher` (headless WebView), `page_blocks` → `heuristic` / `ai_finder` / `site_recipes` → `chapter_extractor`; `chapter_splitter`. |
+| `lib/web/` | `toc_discoverer` (chapter index of a web novel; merged by `Library.applyToc`), `page_fetcher`, `browser_fetcher` (headless WebView), `page_blocks` → `heuristic` / `ai_finder` / `site_recipes` → `chapter_extractor`; `chapter_splitter`. |
 | `lib/books/` | `epub`, `pdf_book`, `importer` (isolate), `page_reader` (ML Kit / Claude OCR), `ocr_text`, `photo_book`. |
 | `lib/search/` | `book_search` (sources, `findBook`), `book_download`, `ai_web_search`. |
 | `lib/services/` | settings, voice service, playback log, share intents, background-play helpers. |
