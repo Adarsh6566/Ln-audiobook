@@ -16,8 +16,12 @@ class ImportedChapter {
   /// and skipped when reading on from the previous chapter.
   final bool skippable;
 
+  /// First page (1-based) when the format has pages and the title is a real
+  /// heading, not a generated page range.
+  final int? page;
+
   const ImportedChapter(this.title,
-      {this.paragraphs, this.locator, this.skippable = false});
+      {this.paragraphs, this.locator, this.skippable = false, this.page});
 }
 
 class ImportedBook {

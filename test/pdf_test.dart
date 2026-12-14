@@ -149,6 +149,29 @@ void main() {
         ['Chapter 1 The Storm', 'Chapter 2 The Light', 'Chapter 3 The Return']);
   });
 
+  test('chapters keep their start page; nothing is invented without an outline',
+      () async {
+    final withToc =
+        await readPdf(_bytes(novelPdf()), fallbackTitle: 'lighthouse.pdf');
+    // Real titles from the file, each with the page it starts on.
+    final pages = withToc.chapters.map((c) => c.page).toList();
+    expect(pages.first, 1); // "Front matter" starts at the first page
+    expect(pages.every((n) => n != null && n >= 1), isTrue);
+    expect([...pages]..sort(), pages, reason: 'pages go forward');
+
+    // No bookmarks, contents or headings: fixed page ranges labelled by
+    // page, never a made-up title (and no repeated page subtitle).
+    PdfLine line(int page, double top, String text) =>
+        PdfLine(page, top, 30, 330, 12, text);
+    final plain = buildPdfBook([
+      for (var p = 0; p < 25; p++)
+        [line(p, 50, 'Some ordinary story text on page $p goes right here.')],
+    ], [], title: 'plain');
+    expect(plain.chapters.map((c) => c.title),
+        ['Pages 1–10', 'Pages 11–20', 'Pages 21–25']);
+    expect(plain.chapters.every((c) => c.page == null), isTrue);
+  });
+
   test('a PDF without text explains that scans are not supported', () {
     final doc = PdfDocument()..pages.add();
     final bytes = doc.saveSync();

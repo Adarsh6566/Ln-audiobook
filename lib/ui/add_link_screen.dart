@@ -7,7 +7,6 @@ import '../web/chapter_extractor.dart';
 import '../web/page_fetcher.dart';
 import 'book_index_screen.dart';
 import 'browser_screen.dart';
-import 'reader_screen.dart';
 
 /// Paste (or share in) a chapter link → see what will be read → Listen.
 class AddLinkScreen extends StatefulWidget {
@@ -153,10 +152,11 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
     }
     final book = await s.library.addFromChapter(_chapter!,
         continuous: s.settings.continuousByDefault);
-    await s.reader.open(book);
     if (!mounted) return;
-    await Navigator.pushReplacement(
-        context, MaterialPageRoute(builder: (_) => const ReaderScreen()));
+    // The chapter index first (it reads the rest of the novel's chapter
+    // list); the pasted chapter is already saved. Nothing plays.
+    await Navigator.pushReplacement(context,
+        MaterialPageRoute(builder: (_) => BookIndexScreen(book: book)));
   }
 
   @override

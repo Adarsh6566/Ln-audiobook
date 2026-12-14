@@ -5,6 +5,15 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### Changed: every book opens on its chapter index and nothing plays by itself
+- Online novels, EPUBs and PDFs all open on the same chapter index (shelf tap, Find a book, Add link, new import). Before, a web novel went straight into the reader and started speaking, as did Find a book, Add link and the shelf's Resume button.
+- Opening a chapter or tapping **Resume reading** shows the reader at your saved place, paused; narration starts only when you press play. The chapter that is already playing is left playing, the mini player is unchanged, and picking a chapter in the reader's own list keeps playing if it was playing.
+- Online novels: the index screen reads the full chapter list with a loading state, an error with Retry and a plain "no chapter list was found" note (with "Open the chapter directly", which keeps the old next-link behaviour). Find a book no longer downloads chapter text up front; text is fetched when you open a chapter. The list is cached on the book; the refresh button re-reads it.
+- PDF chapters now show the page they start on ("p. 12"); EPUB contents entries that repeat a target are dropped even when not next to each other. Read chapters are ticked for every kind of book, in the index and in the reader's list.
+- Not changed: `Library.audioFormat`, text extraction, chapter titles (PDF fallback stays "Pages 1–10"), progress, bookmarks and cached audio. `Book` JSON gains an optional per-chapter `page`; old shelves load unchanged.
+- Added `Library.addWebBook`, optional `autoplay` on `ReaderController.listenTo`/`jumpTo`, test seams on `BookIndexScreen`. Audit and decisions: `docs/index-first-audit.md`. Tests: `index_first_test.dart` plus additions to the EPUB, PDF and library compatibility tests.
+- Awaiting device verification: the flow on an Android phone (share from Chrome into Add link, live novel sites, background playback after pressing play) and the Windows smoke tests (`integration_test/`) were not run in this pass. `flutter test` has 10 failures, all in `golden_test.dart` (pixel mismatches that also occur on the untouched 0.7.0+16 checkout).
+
 ## 0.7.0+16 — 2026-12-15
 
 ### Changed: reading screen

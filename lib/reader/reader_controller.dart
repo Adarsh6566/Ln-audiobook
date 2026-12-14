@@ -247,23 +247,32 @@ class ReaderController extends ChangeNotifier {
 
   /// Listens to [chapterIndex] of [b] from its bookmark (or its start). The
   /// chapter already in the player is never started over: it carries on,
-  /// resuming if paused.
-  Future<void> listenTo(Book b, int chapterIndex) async {
+  /// resuming if paused. With [autoplay] false the chapter is only loaded:
+  /// nothing is spoken until the user presses play (the index screens use
+  /// this so opening a book or chapter never starts narration), and a
+  /// chapter that is already loaded is left exactly as it is.
+  Future<void> listenTo(Book b, int chapterIndex,
+      {bool autoplay = true}) async {
     if (isCurrent(b, chapterIndex)) {
-      if (!isRunning) await togglePlay();
+      if (autoplay && !isRunning) await togglePlay();
       return;
     }
     b.moveTo(chapterIndex);
     if (book?.id == b.id && status != ReaderStatus.idle) {
-      await jumpTo(chapterIndex, b.sentenceIndex);
+      await jumpTo(chapterIndex, b.sentenceIndex, autoplay: autoplay);
     } else {
-      await open(b);
+      await open(b, autoplay: autoplay);
     }
   }
 
   /// Moves to [chapterIndex]/[sentenceIndex], reusing queued audio if the
-  /// target is already generated.
-  Future<void> jumpTo(int chapterIndex, int sentenceIndex) async {
+  /// target is already generated. [autoplay] false loads the target paused.
+  Future<void> jumpTo(int chapterIndex, int sentenceIndex,
+      {bool autoplay = true}) async {
+    if (!autoplay) {
+      await _restart(chapterIndex, sentenceIndex, autoplay: false);
+      return;
+    }
     final i = _queue.indexWhere(
       (q) => q.chapter == chapterIndex && q.sentence == sentenceIndex,
     );
