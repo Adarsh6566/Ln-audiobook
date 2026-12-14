@@ -5,6 +5,21 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+## 0.7.2+18 — 2026-12-15
+
+### Fixed: cloned voices
+- Very short lines (like "No.") occasionally made Pocket run away to ~38 s; clones now cap generation and retry, and a bad cut is no longer cached forever.
+- The loudness limiter distorted clones (it was clipping 11-21% of samples). Clones now fit their peaks; preset voices keep their exact level.
+- A stereo recording with out-of-phase channels was averaged to silence; it now uses the louder channel.
+- Truncated or wrong-rate cached WAVs are now regenerated instead of reused. Cloned-voice audio is regenerated once after updating.
+- New imports get noise reduction (cuts copied background hiss; word error did not measurably improve).
+- Chapter index: "Go to…" and "Current" always sit side by side.
+
+### Not fixed / not verified
+- The garbling you heard on the phone was NOT reproduced on Windows, so its cause is unidentified. These are the defects that could be measured; they may or may not be what you heard. Listening script: last section of `docs/voice-cloning.md`.
+- Reverberant reference recordings still clone poorly (no reliable detector). MP3-vs-WAV clone comparison was not run (no encoder here).
+- Awaiting device verification: all cloned-voice playback on Android.
+
 ## 0.7.1+17 — 2026-12-15
 
 ### Changed: every book opens on its chapter index and nothing plays by itself
