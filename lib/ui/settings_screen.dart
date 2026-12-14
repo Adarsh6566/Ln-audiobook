@@ -432,7 +432,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 leading: Icon(Icons.info_outline),
                 title: Text('About'),
                 // TODO: wire package_info later instead of this hardcoded string.
-                subtitle: Text('Version 0.5.1+13'),
+                subtitle: Text('Version 0.5.2+14'),
               ),
               const SizedBox(height: 8),
               Center(

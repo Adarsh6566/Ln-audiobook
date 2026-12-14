@@ -5,6 +5,18 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+## 0.5.2+14 — 2026-12-14
+
+### Changed
+- New app icon (blue headphones with an orange LN waveform) on Android and Windows.
+- Dependencies upgraded within their constraints; `pdfrx` moved to 3.0.
+  Held back on purpose: `sherpa_onnx`, `just_audio*`, `flutter_inappwebview`
+  (need device retests), `dynamic_color` (2.x conflicts with this Flutter), `xml`.
+
+### Not device-tested
+- PDF import on `pdfrx` 3.0 was only covered by unit tests, not a real PDF in the app.
+- The new icon has not been seen on a phone launcher.
+
 ## 0.5.1+13 — 2026-12-14
 
 ### Added
