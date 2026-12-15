@@ -6,14 +6,16 @@
 Turn <b style="color:#7C3AED;">web novels</b>, <b style="color:#059669;">EPUBs</b>, <b style="color:#DC2626;">PDFs</b> and <b style="color:#2563EB;">photos of pages</b> into listening material — <b>100% on-device neural voice</b>. No cloud TTS. Screen-off friendly.
 </p>
 
-![version](https://img.shields.io/badge/version-0.5.0+12-7C3AED?style=for-the-badge)
+![version](https://img.shields.io/badge/version-0.8.0+19-7C3AED?style=for-the-badge)
 ![flutter](https://img.shields.io/badge/Flutter-3.13-02569B?style=for-the-badge&logo=flutter&logoColor=white)
 ![android](https://img.shields.io/badge/Android-arm64-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![windows](https://img.shields.io/badge/Windows-dev_loop-0078D4?style=for-the-badge&logo=windows&logoColor=white)
 ![tts](https://img.shields.io/badge/TTS-on_device sherpa__onnx-F59E0B?style=for-the-badge)
-![tests](https://img.shields.io/badge/tests-164_passed-059669?style=for-the-badge)
+![tests](https://img.shields.io/badge/tests-539_passed-059669?style=for-the-badge)
 
 **👆 Personal, side-loaded project. No accounts. No backend. No store release (yet).**
+
+**New here? Start with [`UNDERSTANDING_THE_PROJECT.md`](UNDERSTANDING_THE_PROJECT.md), then [`interview.md`](interview.md).**
 
 [✨ Features](#-features) • [🚀 Quick start](#-quick-start) • [📖 How it works](#-how-it-works) • [🗺️ Roadmap to 1.0](#️-roadmap-to-10) • [⚠️ Know before you share](#️-know-before-you-share)
 
