@@ -3,7 +3,7 @@
 Summarised record of changes made in this repo. Newest first.
 Per-entry detail lives in the commit messages and linked GitHub issues.
 
-## Unreleased
+## 0.8.0+19 — 2026-12-15
 
 ### Added: AI Providers (Claude, OpenAI, Gemini, DeepSeek, OpenRouter, Groq, Mistral)
 - Settings → **AI Providers**: one key per provider (masked after saving, show/hide while typing, replace, remove, **Test connection**, **Delete all keys**), a chosen model per provider (live model list with context sizes and capabilities, built-in list as a fallback, any model ID can be typed), an active provider, and an optional override per feature (chapter finding, photo page reading, web search). A model that lacks what a feature needs (for example images for photo reading) cannot be chosen for it.
