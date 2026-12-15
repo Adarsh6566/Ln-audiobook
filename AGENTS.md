@@ -1,20 +1,20 @@
 # AGENTS.md
 
-Guide for developers and AI agents working on this repo. Product scope is in `PRODUCT.md`; status and open work is in `HANDOFF.md`. The old `README.md` is the Flutter template stub, and `docs/photos-and-book-search-plan.md` is the design/status note for photo import and Find a book.
+Guide for developers and AI agents working on this repo. Product scope is in `PRODUCT.md`; status and open work is in `HANDOFF.md`. The old `README.md` is the Flutter template stub, and `docs/photos-and-book-search-plan.md` is the design/status note for photo import and Find a book, and `docs/AUDIT-ai-providers.md` is the audit and design note for the multi-provider AI layer.
 
 ## Stack
 - Flutter, Dart SDK `^3.13.4`, Material, `flutter_lints` (`analysis_options.yaml` excludes `build/`, `android/`, `windows/`).
 - TTS: `sherpa_onnx` (Piper / Supertonic / Kokoro / Kitten models) run in a background isolate.
 - Playback: `just_audio` + `just_audio_background` (Android foreground service) + `audio_session`; on Windows `just_audio_media_kit` / `media_kit_libs_windows_audio`.
-- Content: `html`, `xml`, `archive` (EPUB/zip), `syncfusion_flutter_pdf` (PDF), `google_mlkit_text_recognition` (OCR), `image_picker`, `file_picker`, `flutter_inappwebview` **pinned to 6.2.0-beta.3**, `http`, `flutter_secure_storage`.
+- Content: `html`, `xml`, `archive` (EPUB/zip), `syncfusion_flutter_pdf` (PDF), `google_mlkit_text_recognition` (OCR), `image_picker`, `file_picker`, `flutter_inappwebview` **pinned to 6.2.0-beta.3**, `http`, `flutter_secure_storage` (AI provider keys).
 - Android: Kotlin, AGP 9.1.0, Kotlin 2.4.0, Java 17, `android.newDsl=false`, `android.builtInKotlin=false`. Windows: stock Flutter runner.
 - No state-management package: `ChangeNotifier` + a global singleton.
 
 ## Commands (PowerShell, repo root)
 ```powershell
 flutter pub get
-flutter analyze                      # clean as of this documentation pass
-flutter test                         # unit tests; 164 passed, 12 skipped
+flutter analyze                      # 25 pre-existing infos/warnings, none in lib/ai or the AI screens
+flutter test                         # ~539 passed, 27 skipped; the 10 golden_test.dart tests fail (no baselines committed)
 flutter run -d windows               # fastest dev loop
 flutter run -d <android-device>
 flutter build apk --release          # arm64 only; debug-signed
@@ -27,7 +27,7 @@ Android builds need `android/local.properties` (`flutter.sdk`, `sdk.dir`); it is
 Gated tests: `AUDITION=1` enables `voice_audition_test.dart` and `exclamation_audition_test.dart`; `tts_engine_test.dart` needs unpacked voices in `VOICE_TEST_DIR` (default `C:/Users/DELL/dev/test-assets`) and is skipped otherwise. `voice_audition_test.dart` mentions `tool/pitch_report.py`, which is **not in the repo**.
 
 ## Architecture
-`lib/main.dart` initialises audio per platform, calls `AppServices.init()`, runs `AudiobookApp` (`lib/app.dart`). `AppServices` (`lib/services/app_services.dart`) is the composition root and global (`AppServices.instance`): `Settings`, `VoiceService`, `Library`, `RecipeStore`, `PageFetcher`, the single `AudioPlayer`, `ReaderController`, `PlaybackLog`. Screens read it directly; keep logic out of it.
+`lib/main.dart` initialises audio per platform, calls `AppServices.init()`, runs `AudiobookApp` (`lib/app.dart`). `AppServices` (`lib/services/app_services.dart`) is the composition root and global (`AppServices.instance`): `Settings`, `VoiceService`, `Library`, `RecipeStore`, `PageFetcher`, the single `AudioPlayer`, `ReaderController`, `PlaybackLog`, `AiService`. Screens read it directly; keep logic out of it.
 
 Reading pipeline:
 `Library`/`Book` → `ChapterSource.load` (disk cache, else download + extract for web books) → `LoadedChapter.build` (`reader/utterances.dart`: paragraphs → sentences → speech units with pauses, via `text/`) → `ReaderController._produce` synthesises each utterance with `TtsEngine`, normalises loudness, writes a WAV (`library/audio/<book>/ch_N/s_00000.wav`), appends it to the player playlist → player index events update the saved position.
@@ -45,11 +45,13 @@ Reading pipeline:
 | `lib/tts/` | `clone_profiles.dart` + `clone_guard.dart` (cloned voices from the user's recording, see `docs/voice-cloning.md`), `engines.dart` (engine grouping, Pocket group), `voice_catalog.dart` (voices), `voice_pack.dart` (download/install, Piper conversion), `tts_engine.dart` (isolate worker), `custom_voice.dart` (HF link voices). |
 | `lib/text/` | `sentences.dart` (splitting, speech units), `numbers.dart`, `telugu.dart`. |
 | `lib/audio/` | `wav.dart`, `loudness.dart`, `voice_sample.dart` (cloning clip decode/validate/prepare). |
+| `lib/ai/` | Provider-independent AI. `ai_types.dart` (capabilities, `AiFeature`, `AiModel`, `AiRequest/Response`, typed `AiError`s, `redactSecrets`, `maskKey`), `ai_provider.dart` (`AiProvider` adapter interface + `AiTransport` HTTP/retry/SSE), `providers/*.dart` (one adapter each: Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Groq, Mistral; `chat_completions.dart` is shared plumbing only), `registry.dart` (the list of adapters), `ai_config.dart` (active provider, per-provider model, per-feature overrides; saved in settings.json), `key_store.dart` (secure-storage keys, masks, delete-all), `ai_service.dart` (`AiService`: resolves feature → provider/model, checks capabilities, calls the adapter). |
 | `lib/web/` | `toc_discoverer` (chapter index of a web novel; merged by `Library.applyToc`), `page_fetcher`, `browser_fetcher` (headless WebView), `page_blocks` → `heuristic` / `ai_finder` / `site_recipes` → `chapter_extractor`; `chapter_splitter`. |
 | `lib/books/` | `epub`, `pdf_book`, `importer` (isolate), `page_reader` (ML Kit / Claude OCR), `ocr_text`, `photo_book`. |
 | `lib/search/` | `book_search` (sources, `findBook`), `book_download`, `ai_web_search`. |
 | `lib/services/` | settings, voice service, playback log, share intents, background-play helpers. |
 | `lib/ui/book_index_screen.dart` | The first screen of every book kind (web, EPUB, PDF, photos): chapter index + Resume; reads a web novel's chapter list with loading/error/no-index states. Opening a book or chapter never plays (`autoplay: false`); only the reader's play does. See `docs/index-first-audit.md`. |
+| `lib/ui/ai_providers_screen.dart` | Settings → AI Providers: per-provider key/test/model, active provider, per-feature overrides, delete all keys. |
 | `lib/ui/` | One file per screen; `theme.dart`. |
 | `lib/bench/` | Voice benchmark used by Voice Lab. |
 | `android/app/src/main/kotlin/.../MainActivity.kt` | MethodChannels `audiobook/share` and `audiobook/system`. |
@@ -58,7 +60,7 @@ Reading pipeline:
 | `test/`, `integration_test/` | Unit tests (mostly pure logic with fakes) and desktop smoke tests. |
 
 ### Data on disk (app support dir)
-`settings.json`, `site_recipes.json`, `playback_log.txt`, `voices/`, `voice_clones/<id>/` (cloned-voice samples), `library/library.json` (written atomically via `.tmp`), `library/books/<id>/chapter_N.json`, `library/audio/` (+ `format` marker). The API key is in secure storage, not `settings.json`.
+`settings.json` (includes the non-secret `ai` object: active provider, models, per-feature overrides; never a key), `site_recipes.json`, `playback_log.txt`, `voices/`, `voice_clones/<id>/` (cloned-voice samples), `library/library.json` (written atomically via `.tmp`), `library/books/<id>/chapter_N.json`, `library/audio/` (+ `format` marker). AI provider keys are in secure storage only: Claude under `anthropic_api_key` (unchanged, so old installs need no migration), the others under `ai_key_<provider id>`. Android: Keystore-backed; Windows: the plugin's per-user DPAPI-encrypted store.
 
 ## Conventions observed
 - Doc-comment at the top of each file (`library;`) explaining the file's purpose; comments explain *why*, often citing a past bug. Match that.
@@ -74,8 +76,10 @@ Reading pipeline:
 3. **One `AudioPlayer` only** (just_audio_background limitation). Don't create a second.
 4. **Keep `keep.xml`** (`@drawable/audio_service_*`). Without it release builds strip notification icons and background playback dies after minutes. Keep the ML Kit `-dontwarn` rules in `proguard-rules.pro`.
 5. **Don't capture large closures in `Isolate.run`**: build the closure in a top-level function (see `importer.dart`; an earlier voice-install crash came from this).
-6. **The AI never returns story text**: `AiChapterFinder` returns block numbers/links only. Preserve that property.
+6. **The AI never returns story text** for chapter finding: `AiChapterFinder` returns block numbers/links only. Preserve that property. (Photo OCR does transcribe the page by design.)
 7. **Don't leave the AI-driven paths without an offline fallback** (heuristic extractor, ML Kit OCR).
+7a. **AI features call `AiService`, never a vendor.** Provider-specific code (URLs, headers, body shapes, error codes) lives only in `lib/ai/providers/`. Features declare what they need as `AiFeature.needs`; don't fake a capability a provider lacks. A new provider is one adapter + one line in `registry.dart`, plus tests with a fake HTTP client.
+7b. **Keys only in secure storage.** Never in `settings.json`, logs, `playback_log.txt` or error text; show `maskKey` only. Error details from providers go through `redactSecrets`. Tests must use fake keys and no network.
 8. **Android ABI filter**: only arm64 is packaged (`packaging.jniLibs.excludes`). x86 emulators and 32-bit phones won't run release APKs.
 9. **`flutter_inappwebview` is pinned to a beta**; test both Android and Windows before upgrading it or `sherpa_onnx`/`just_audio*`.
 10. Don't commit `release/`, `build/`, voice models, or API keys. `release/` is git-ignored and holds ~400 MB of APKs.

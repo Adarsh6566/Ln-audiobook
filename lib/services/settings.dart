@@ -1,5 +1,6 @@
-/// User preferences. The Anthropic API key goes in Android's encrypted
-/// storage; everything else is a small JSON file.
+/// User preferences: a small JSON file. AI provider keys are not in it; they
+/// live in secure storage (see ai/key_store.dart). Only the non-secret AI
+/// choices (active provider, models, per-feature overrides) are saved here.
 library;
 
 import 'dart:convert';
@@ -9,6 +10,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 
+import '../ai/ai_config.dart';
+import '../ai/key_store.dart';
+import '../ai/registry.dart';
 import '../tts/custom_voice.dart';
 import '../tts/voice_catalog.dart';
 import '../tts/voice_pack.dart';
@@ -17,12 +21,16 @@ import '../tts/voice_pack.dart';
 String _known(String? value, List<String> known, String fallback) =>
     (value != null && known.contains(value)) ? value : fallback;
 
-class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_key';
-
+class Settings extends ChangeNotifier {
   final File _file;
-  final FlutterSecureStorage _secure;
 
-  String? apiKey;
+  /// Provider keys (secure storage). Never serialised to settings.json.
+  final AiKeyStore aiKeys;
+
+  /// Which provider/model serves AI features. Defaults to Claude, which is
+  /// what installs from before multi-provider support keep using.
+  AiConfig ai = const AiConfig();
+
   int threads;
   double speed = 1.0;
   bool continuousByDefault = true;
@@ -84,12 +92,15 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
   /// settings.json: they are rebuilt from voice_clones/ at start-up.
   final List<Voice> cloneVoices = [];
 
-  Settings._(this._file, this._secure, {required this.threads});
+  Settings._(this._file, this.aiKeys, {required this.threads});
 
   static Future<Settings> load(Directory dir,
-      {FlutterSecureStorage secure = const FlutterSecureStorage()}) async {
+      {FlutterSecureStorage secure = const FlutterSecureStorage(),
+      AiKeyStore? aiKeys}) async {
     final file = File(p.join(dir.path, 'settings.json'));
-    final s = Settings._(file, secure,
+    final providers = builtInProviders();
+    final s = Settings._(
+        file, aiKeys ?? AiKeyStore(SecureKeyBackend(secure), providers),
         threads: Platform.numberOfProcessors >= 8 ? 4 : 2);
     if (await file.exists()) {
       try {
@@ -152,6 +163,8 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
             ((json['textSize'] as num?)?.toDouble() ?? s.textSize)
                 .clamp(14, 30)
                 .toDouble();
+        s.ai = AiConfig.fromJson(json['ai'],
+            knownProviders: {for (final p in providers) p.id});
         for (final v in (json['customVoices'] as List? ?? const [])) {
           s.customVoices.add(voiceFromJson(v as Map));
         }
@@ -163,31 +176,19 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
         // than blocking startup.
       }
     }
-    try {
-      s.apiKey = await secure.read(key: _keyName);
-    } catch (_) {
-      // Keystore hiccups (e.g. after a backup restore) shouldn't stop the app;
-      // the key just has to be entered again.
-    }
+    // Keystore hiccups (e.g. after a backup restore) shouldn't stop the app;
+    // a provider's key then just has to be entered again.
+    await s.aiKeys.load();
     return s;
   }
-
-  bool get hasApiKey => apiKey != null && apiKey!.isNotEmpty;
 
   List<Voice> get allVoices => [...voiceCatalog, ...customVoices, ...cloneVoices];
 
   Voice get voice => voiceById(voiceId, extra: [...customVoices, ...cloneVoices]);
 
-  Future<void> setApiKey(String? key) async {
-    final k = key?.trim();
-    if (k == null || k.isEmpty) {
-      apiKey = null;
-      await _secure.delete(key: _keyName);
-    } else {
-      apiKey = k;
-      await _secure.write(key: _keyName, value: k);
-    }
-    notifyListeners();
+  Future<void> setAiConfig(AiConfig config) async {
+    ai = config;
+    await _save();
   }
 
   Future<void> update({
@@ -310,6 +311,7 @@ class Settings extends ChangeNotifier {  static const _keyName = 'anthropic_api_
       'backgroundPlayback': backgroundPlayback,
       'backgroundPromptDismissed': backgroundPromptDismissed,
       'customVoices': [for (final v in customVoices) voiceToJson(v)],
+      'ai': ai.toJson(),
     }));
     await tmp.rename(_file.path); // atomic: never a half-written settings
     notifyListeners();

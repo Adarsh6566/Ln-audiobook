@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../ai/ai_types.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../books/imported_book.dart';
@@ -10,14 +12,14 @@ import '../books/photo_book.dart';
 import '../library/library.dart';
 import '../services/app_services.dart';
 import 'book_index_screen.dart';
-import 'settings_screen.dart';
+import 'ai_providers_screen.dart';
 
 /// Photos are scaled down to this long side: plenty for print, and keeps
 /// each well under the AI's 5 MB limit.
 const _maxSide = 2400.0;
 const _quality = 88;
 
-/// What one Claude page read costs, roughly, in US dollars. Shown as a live
+/// What one Claude (Opus) page read costs, roughly, in US dollars. Shown as a live
 /// "N pages, about $X-$Y" estimate next to the engine choice.
 const _costLowPerPage = 0.02;
 const _costHighPerPage = 0.03;
@@ -108,7 +110,7 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
     final s = AppServices.instance;
     final PageReader reader = _engine == _Engine.device
         ? OnDevicePageReader()
-        : AiPageReader(s.settings.apiKey!);
+        : AiPageReader(s.ai);
     final pages = <List<String>>[];
     setState(() {
       _cancelled = false;
@@ -276,9 +278,12 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
                       onCancel: () => setState(() => _cancelled = true),
                     )
                   : ListenableBuilder(
-                      listenable: settings,
+                      listenable: Listenable.merge(
+                          [settings, AppServices.instance.ai]),
                       builder: (context, _) {
-                        final hasKey = settings.hasApiKey;
+                        final ai = AppServices.instance.ai
+                            .availability(AiFeature.pageOcr);
+                        final hasKey = ai.ready;
                         return Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -286,6 +291,9 @@ class _PhotoImportScreenState extends State<PhotoImportScreen> {
                             _EngineCards(
                               engine: _engine,
                               hasKey: hasKey,
+                              aiName: ai.providerName ?? 'AI',
+                              blockedReason: ai.reason,
+                              showCost: ai.choice?.provider == 'anthropic',
                               pageCount: _pages.length,
                               onChanged: (e) =>
                                   setState(() => _engine = e),
@@ -405,17 +413,24 @@ class _StepCircle extends StatelessWidget {
 }
 
 /// The two OCR engine options as selectable cards, with a live cost
-/// estimate for Claude and a set-up-key link when no key is stored.
+/// estimate (Claude only; other providers price differently) and a set-up
+/// link when the chosen provider is not ready for reading images.
 /// The on-phone option is hidden where it cannot run (Windows).
 class _EngineCards extends StatelessWidget {
   final _Engine engine;
   final bool hasKey;
+  final String aiName;
+  final String? blockedReason;
+  final bool showCost;
   final int pageCount;
   final ValueChanged<_Engine> onChanged;
 
   const _EngineCards({
     required this.engine,
     required this.hasKey,
+    required this.aiName,
+    required this.blockedReason,
+    required this.showCost,
     required this.pageCount,
     required this.onChanged,
   });
@@ -442,15 +457,19 @@ class _EngineCards extends StatelessWidget {
           selected: engine == _Engine.ai,
           enabled: hasKey,
           icon: Icons.auto_awesome,
-          title: 'Claude',
-          subtitle: 'Any language incl. Telugu, uses your key, '
-              '~2-3 US cents per page.',
+          title: 'AI · $aiName',
+          subtitle: hasKey
+              ? 'Any language incl. Telugu. Sends the photo to $aiName with '
+                  'your key.'
+              : (blockedReason ?? 'Set up an AI provider that reads images.'),
           onTap: hasKey ? () => onChanged(_Engine.ai) : null,
         ),
         if (engine == _Engine.ai && hasKey && pageCount > 0) ...[
           const SizedBox(height: 6),
           Text(
-            _costEstimate(pageCount),
+            showCost
+                ? _costEstimate(pageCount)
+                : 'Cost depends on your $aiName plan and model.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
@@ -463,9 +482,9 @@ class _EngineCards extends StatelessWidget {
               onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => const SettingsScreen())),
+                      builder: (_) => const AiProvidersScreen())),
               icon: const Icon(Icons.key_outlined),
-              label: const Text('Set up key'),
+              label: const Text('AI Providers'),
             ),
           ),
       ],

@@ -10,6 +10,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../ai/ai_service.dart';
+import '../ai/ai_types.dart';
 import '../library/library.dart';
 import '../reader/audio_out.dart';
 import '../reader/chapter_source.dart';
@@ -45,12 +47,16 @@ class AppServices {
   final ListeningStats stats;
   final CloneService clones;
 
+  /// Provider-independent AI (chapter finding, photo OCR, web search). The
+  /// only way features reach a model.
+  final AiService ai;
+
   /// Fonts imported for the reading screen.
   final CustomFontStore fonts;
 
   AppServices._(this.settings, this.voice, this.library, this.recipes,
       this.fetcher, this.player, this.reader, this.playbackLog, this.stats,
-      this.fonts, this.clones);
+      this.fonts, this.clones, this.ai);
 
   /// Speed in force: the open book's own, else the app-wide default.
   double get speed => reader.book?.speed ?? settings.speed;
@@ -118,6 +124,7 @@ class AppServices {
     final stats =
         await ListeningStats.open(File(p.join(support.path, 'listening_stats.json')));
     final fonts = await CustomFontStore.open(Directory(p.join(support.path, 'fonts')));
+    final ai = AiService(keys: settings.aiKeys, config: () => settings.ai);
     late final AppServices services;
     late final ReaderController reader;
     // Lock-screen art: the book's saved cover file, if it has one.
@@ -147,13 +154,14 @@ class AppServices {
       ),
     );
     services = AppServices._(settings, voice, library, recipes, fetcher,
-        player, reader, playbackLog, stats, fonts, clones);
+        player, reader, playbackLog, stats, fonts, clones, ai);
     instance = services;
   }
 
-  /// A fresh extractor reflecting the current API key.
-  ChapterExtractor extractor() => ChapterExtractor(
-      recipes, settings.hasApiKey ? AiChapterFinder(settings.apiKey!) : null);
+  /// A fresh extractor reflecting the current AI setup: without a usable
+  /// provider for chapter finding it stays offline (heuristic only).
+  ChapterExtractor extractor() => ChapterExtractor(recipes,
+      ai.isAvailable(AiFeature.chapterFinding) ? AiChapterFinder(ai) : null);
 }
 
 /// Unpacks the English pronunciation data shipped in the app's assets.

@@ -1,3 +1,4 @@
+import '../ai/ai_types.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -104,7 +105,7 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
     final s = AppServices.instance;
     setState(() {
       _page = page;
-      _busy = s.settings.hasApiKey &&
+      _busy = s.ai.isAvailable(AiFeature.chapterFinding) &&
               (forceAi || s.recipes.forHost(page.url.host) == null)
           ? 'Finding the story with AI…'
           : 'Finding the story…';
@@ -241,11 +242,11 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
             if (_parts.length > 1) const SizedBox(height: 8),
             _preview(context, chapter),
           ],
-          if (!s.settings.hasApiKey) ...[
+          if (!s.ai.isAvailable(AiFeature.chapterFinding)) ...[
             const SizedBox(height: 16),
             Text(
-              'Tip: add your Anthropic API key in Settings so AI can skip '
-              'author notes and other clutter on new sites.',
+              'Tip: set up an AI provider in Settings → AI Providers so AI can '
+              'skip author notes and other clutter on new sites.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -318,7 +319,7 @@ class _AddLinkScreenState extends State<AddLinkScreen> {
             const SizedBox(height: 8),
             Row(
               children: [
-                if (s.settings.hasApiKey &&
+                if (s.ai.isAvailable(AiFeature.chapterFinding) &&
                     ch.method != ExtractMethod.ai) ...[
                   Expanded(
                     child: SizedBox(

@@ -2,6 +2,7 @@
 /// method that works: a saved site recipe, then the AI, then the heuristic.
 library;
 
+import '../ai/ai_types.dart';
 import 'chapter_splitter.dart';
 import 'heuristic.dart';
 import 'page_blocks.dart';
@@ -102,7 +103,7 @@ class SuspiciousChapterError implements Exception {
 class ChapterExtractor {
   final RecipeStore recipes;
 
-  /// Null when no API key is set; extraction then stays offline and free.
+  /// Null when no AI provider is set up; extraction then stays offline and free.
   final AiChapterFinder? ai;
 
   ChapterExtractor(this.recipes, this.ai);
@@ -140,6 +141,8 @@ class ChapterExtractor {
           tabTitle: page.documentTitle,
         );
       } on AiFinderError catch (e) {
+        note = '$e Used basic detection instead.';
+      } on AiError catch (e) {
         note = '$e Used basic detection instead.';
       }
     }

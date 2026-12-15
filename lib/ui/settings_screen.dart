@@ -6,6 +6,7 @@ import '../services/app_services.dart';
 import '../services/background_play.dart';
 import '../services/disk_usage.dart';
 import '../tts/engines.dart';
+import 'ai_providers_screen.dart';
 import 'background_play_card.dart';
 import 'clear_audio.dart';
 import 'playback_log_screen.dart';
@@ -24,8 +25,8 @@ import 'widgets/font_manager_sheet.dart';
 //  2. Playback           speed, continue-to-next
 //  3. Reading, Appearance
 //  4. Background play    screen-off switch, battery card + status
-//  5. Smart features     optional API key (one key covers everything;
-//                        there are no per-feature switches in the model)
+//  5. AI Providers       optional; opens the AI Providers screen (keys,
+//                        models, per-feature choice)
 //  6. Storage and downloads  voice and audio-cache sizes, trash, stats
 //  7. Voice management   download/delete voices, Voice Lab (threads, bench)
 //  8. Help & about       playback log, version, licences
@@ -38,8 +39,6 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _s = AppServices.instance;
-  late final _key = TextEditingController(text: _s.settings.apiKey ?? '');
-  bool _showKey = false;
   bool? _unrestricted;
   int? _downloadsBytes;
   int? _audioBytes;
@@ -68,12 +67,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) _loadSizes(); // downloads or deletes may have happened
   }
 
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
-
   Future<void> _checkBattery() async {
     if (!Platform.isAndroid) return;
     try {
@@ -82,6 +75,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {
       // No system channel here (desktop, tests): the chip stays hidden.
     }
+  }
+
+  /// "Claude active · 2 providers set up" / "Not set up".
+  String _aiSummary() {
+    final n = _s.settings.aiKeys.configured.length;
+    if (n == 0) return 'No AI provider set up';
+    final active = _s.ai.provider(_s.settings.ai.activeProvider).name;
+    return _s.settings.aiKeys.has(_s.settings.ai.activeProvider)
+        ? '$active active · $n set up'
+        : '$n set up · $active has no key';
   }
 
   void _snack(String text) =>
@@ -134,12 +137,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return AppNav(
       appBar: AppBar(title: const Text('Settings')),
       body: ListenableBuilder(
-        listenable: Listenable.merge([_s.settings, _s.voice, _s.clones]),
+        listenable: Listenable.merge(
+            [_s.settings, _s.settings.aiKeys, _s.voice, _s.clones]),
         builder: (context, _) {
           final speedValue = readerSpeeds.contains(_s.settings.speed)
               ? _s.settings.speed
               : 1.0;
-          final hasKey = _s.settings.hasApiKey;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
             children: [
@@ -344,74 +347,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               const BackgroundPlayCard(alwaysShow: true),
-              const _Section('Smart features', Icons.auto_awesome),
-              const Text('Everything stays on your device.'),
-              const SizedBox(height: 8),
+              const _Section('AI Providers', Icons.auto_awesome),
               const Text(
-                'Works without a key. One key turns on every smart feature: '
-                'chapter finding on new sites, cover text reading and web '
-                'search. Get a key at console.anthropic.com (prepaid '
-                'credits). The key is stored encrypted on this phone.',
-              ),
-              const SizedBox(height: 12),
-              Row(children: [
-                Chip(
-                  avatar: Icon(
-                    hasKey ? Icons.check : Icons.key_off_outlined,
-                    size: 18,
-                  ),
-                  label: Text(hasKey ? 'Key saved' : 'Not set'),
-                ),
-              ]),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _key,
-                obscureText: !_showKey,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: InputDecoration(
-                  labelText: 'Anthropic API key',
-                  hintText: 'sk-ant-…',
-                  suffixIcon: IconButton(
-                    icon:
-                        Icon(_showKey ? Icons.visibility_off : Icons.visibility),
-                    onPressed: () => setState(() => _showKey = !_showKey),
-                  ),
-                ),
+                'Optional. Works without any key: chapter finding falls back '
+                'to basic detection and photos to on-phone reading. A provider '
+                'adds smarter chapter finding on new sites, photo reading in '
+                'any language, and web search for books.',
               ),
               const SizedBox(height: 8),
-              Row(children: [
-                FilledButton(
-                  onPressed: () async {
-                    await _s.settings.setApiKey(_key.text);
-                    _snack(_s.settings.hasApiKey ? 'Key saved' : 'Key removed');
-                  },
-                  child: const Text('Save key'),
-                ),
-                const SizedBox(width: 8),
-                if (_s.settings.hasApiKey)
-                  TextButton(
-                    onPressed: () async {
-                      _key.clear();
-                      await _s.settings.setApiKey(null);
-                      _snack('Key removed');
-                    },
-                    child: const Text('Remove'),
-                  ),
-              ]),
-              const SizedBox(height: 8),
-              Text(
-                'AI only picks which text blocks to read — page text for '
-                'chapter finding, page images for OCR, your query for web '
-                'search. It never writes story text.',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.outline),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.hub_outlined),
+                title: Text(_aiSummary()),
+                subtitle: const Text(
+                    'Claude, OpenAI, Gemini, DeepSeek, OpenRouter, Groq, '
+                    'Mistral · keys stay on this device'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(const AiProvidersScreen()),
               ),
-              const SizedBox(height: 4),
               Text(
-                'Rough cost: about 1–2¢ per new site, 2–3¢ per OCR page; '
-                'web search varies. Later chapters from a known site reuse '
-                'the saved pattern for free.',
+                'Using a provider sends the content a feature needs (page '
+                'text, a photo, your search words) directly to that provider '
+                'with your own key. See the privacy note on the next screen.',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.outline),
               ),
