@@ -1,6 +1,6 @@
 # Product: LN Audiobook ("Audiobook")
 
-A personal Flutter app that reads books aloud with an **on-device** neural voice. The app's UI name is "Audiobook" (Android package `com.personal.audiobook`); the first commit calls it "LN Audiobook". Current version: **0.5.0+12** (`pubspec.yaml`). It is a personal, side-loaded project: nothing in the repo shows a store release, accounts, or a backend.
+A personal Flutter app that reads books aloud with an **on-device** neural voice. The app's UI name is "Audiobook" (Android package `com.personal.audiobook`); the first commit calls it "LN Audiobook". Current version: **0.8.0+19** (this file was written at 0.5.0; see `UNDERSTANDING_THE_PROJECT.md` and `interview.md` for the current picture) (`pubspec.yaml`). It is a personal, side-loaded project: nothing in the repo shows a store release, accounts, or a backend.
 
 Status labels used below: **Working** (code present and covered by a passing test or a documented live check), **Partial**, **Not built**, **Unverified**.
 

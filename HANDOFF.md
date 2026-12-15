@@ -1,5 +1,7 @@
 # HANDOFF
 
+> **Stale:** this snapshot is from 2026-11-19 (0.5.0). Releases 0.5.1 to 0.8.0 added cloning, engines, the chapter index, the reader redesign and multi-provider AI. For the current state read `UNDERSTANDING_THE_PROJECT.md` (section 9), `interview.md` (section 12) and `changelog.md`; the open questions below still apply.
+
 Snapshot taken 2026-11-19 on branch `main` (2 commits: initial, then "Add LN Audiobook Flutter app source"; working tree was clean). Read `PRODUCT.md` for features and `AGENTS.md` for architecture and rules.
 
 ## Verified in this pass
