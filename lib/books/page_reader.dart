@@ -2,17 +2,17 @@
 ///
 /// * [OnDevicePageReader] — Google ML Kit on the phone itself: free,
 ///   offline and quick, but Latin script only (English), and Android only.
-/// * [AiPageReader] — Claude reads the photo: any language (Telugu
-///   included), copes with curled pages and odd layouts, works on Windows,
-///   but needs the Anthropic API key from Settings and an internet link.
+/// * [AiPageReader] — the AI provider chosen in Settings reads the photo
+///   (needs a model that reads images): any language (Telugu included),
+///   copes with curled pages and odd layouts, works on Windows, but needs an
+///   API key and an internet link.
 library;
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:http/http.dart' as http;
-
+import '../ai/ai_service.dart';
+import '../ai/ai_types.dart';
 import 'ocr_text.dart';
 
 abstract interface class PageReader {
@@ -54,17 +54,9 @@ class OnDevicePageReader implements PageReader {
 }
 
 class AiPageReader implements PageReader {
-  static const model = 'claude-opus-5-5';
-  static final _endpoint = Uri.parse('https://api.anthropic.com/v1/messages');
+  final AiService _ai;
 
-  /// The API refuses images over 5 MB (before base64).
-  static const maxBytes = 5 * 1024 * 1024;
-
-  final String apiKey;
-  final http.Client _http;
-
-  AiPageReader(this.apiKey, {http.Client? client})
-      : _http = client ?? http.Client();
+  AiPageReader(this._ai);
 
   static const _system =
       'You transcribe photographs of printed book pages so they can be read '
@@ -93,104 +85,46 @@ class AiPageReader implements PageReader {
   @override
   Future<List<String>> read(File photo) async {
     final bytes = await photo.readAsBytes();
-    if (bytes.length > maxBytes) {
-      throw const PageReadError(
-          'This photo is over 5 MB. Take it again or pick a smaller one.');
+    final limit = _ai.maxImageBytes(AiFeature.pageOcr);
+    if (limit != null && bytes.length > limit) {
+      final mb = (limit / (1024 * 1024)).floor();
+      throw PageReadError(
+          'This photo is over $mb MB. Take it again or pick a smaller one.');
     }
-    final body = jsonEncode({
-      'model': model,
-      'max_tokens': 16000,
-      'system': _system,
-      'messages': [
-        {
-          'role': 'user',
-          'content': [
-            {
-              'type': 'image',
-              'source': {
-                'type': 'base64',
-                'media_type': _mediaType(photo.path),
-                'data': base64Encode(bytes),
-              },
-            },
-            {'type': 'text', 'text': 'Transcribe this page.'},
+    final AiResponse response;
+    try {
+      response = await _ai.generate(
+        AiFeature.pageOcr,
+        AiRequest(
+          system: _system,
+          messages: [
+            AiMessage.user('Transcribe this page.',
+                images: [AiImage(bytes, _mediaType(photo.path))]),
           ],
-        },
-      ],
-      'output_config': {
-        // Plain copying needs little thought.
-        'effort': 'low',
-        'format': {'type': 'json_schema', 'schema': _schema},
-      },
-      // If a safety check declines the request, let the API retry it on a
-      // fallback model instead of failing the page.
-      'fallbacks': 'default',
-    });
-
-    final response = await _send(body);
-    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
-    final stop = json['stop_reason'];
-    if (stop == 'refusal') {
-      throw const PageReadError('The AI declined to read this page.');
-    }
-    if (stop == 'max_tokens') {
+          jsonSchema: _schema,
+          schemaName: 'page_text',
+          maxTokens: 16000,
+          lowEffort: true, // plain copying needs little thought
+          timeout: const Duration(seconds: 120),
+          retries: 2,
+        ),
+      );
+    } on AiTruncatedError {
       throw const PageReadError('This page had more text than the AI could '
           'return in one go.');
+    } on AiRefusedError {
+      throw const PageReadError('The AI declined to read this page.');
+    } on AiError catch (e) {
+      throw PageReadError('$e');
     }
-    final text = (json['content'] as List)
-        .whereType<Map>()
-        .where((b) => b['type'] == 'text')
-        .map((b) => b['text'] as String)
-        .join();
-    final paragraphs = (jsonDecode(text) as Map)['paragraphs'] as List;
+    final paragraphs = response.jsonObject()['paragraphs'];
+    if (paragraphs is! List) {
+      throw const PageReadError('The AI sent an answer the app could not read.');
+    }
     return [
-      for (final p in paragraphs.cast<String>())
+      for (final p in paragraphs.whereType<String>())
         if (p.trim().isNotEmpty) p.trim(),
     ];
-  }
-
-  Future<http.Response> _send(String body) async {
-    for (var attempt = 0;; attempt++) {
-      final http.Response response;
-      try {
-        response = await _http
-            .post(_endpoint,
-                headers: {
-                  'content-type': 'application/json',
-                  'x-api-key': apiKey,
-                  'anthropic-version': '2023-06-01',
-                  'anthropic-beta': 'server-side-fallback-2026-07-01',
-                },
-                body: body)
-            .timeout(const Duration(seconds: 120));
-      } on Exception catch (e) {
-        if (attempt == 0) continue;
-        throw PageReadError('Could not reach the AI service ($e).');
-      }
-      final code = response.statusCode;
-      if (code == 200) return response;
-      final retryable = code == 429 || code == 529 || code >= 500;
-      if (retryable && attempt < 2) {
-        await Future<void>.delayed(Duration(seconds: 2 << attempt));
-        continue;
-      }
-      throw PageReadError(_explain(code, response.body));
-    }
-  }
-
-  static String _explain(int code, String body) {
-    String detail = '';
-    try {
-      detail = ((jsonDecode(body) as Map)['error'] as Map)['message'] as String;
-    } catch (_) {}
-    return switch (code) {
-      401 => 'Your Anthropic API key was rejected. Check it in Settings.',
-      402 => 'Your Anthropic account is out of credits.',
-      403 => 'This API key is not allowed to use $model.',
-      429 => 'Too many AI requests right now; try again in a minute.',
-      529 => 'The AI service is overloaded; try again shortly.',
-      _ => 'AI request failed (HTTP $code). $detail'.trim(),
-    };
   }
 
   static String _mediaType(String path) {
@@ -204,5 +138,5 @@ class AiPageReader implements PageReader {
   }
 
   @override
-  Future<void> close() async => _http.close();
+  Future<void> close() async {}
 }

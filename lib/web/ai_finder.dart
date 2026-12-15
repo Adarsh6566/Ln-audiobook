@@ -1,20 +1,19 @@
-/// Asks Claude Haiku which numbered blocks of a page are the chapter text.
+/// Asks the configured AI provider which numbered blocks of a page are the chapter text.
 /// The model only returns block numbers and links — never story text — so it
 /// cannot alter or invent a word of the chapter, and replies stay tiny.
 library;
 
-import 'dart:async';
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
-
+import '../ai/ai_service.dart';
+import '../ai/ai_types.dart';
 import 'heuristic.dart';
 import 'page_blocks.dart';
 
+/// The AI answered but found nothing usable on the page. (Failures talking to
+/// the provider are [AiError]s instead.)
 class AiFinderError implements Exception {
   final String message;
 
-  /// True when retrying later could help (rate limit, overload, network).
+  /// True when retrying later could help.
   final bool transient;
 
   const AiFinderError(this.message, {this.transient = false});
@@ -35,84 +34,24 @@ class AiFinding {
 }
 
 class AiChapterFinder {
-  static const model = 'claude-haiku-4-5';
-  static final _endpoint = Uri.parse('https://api.anthropic.com/v1/messages');
+  final AiService _ai;
 
-  final String apiKey;
-  final http.Client _http;
-
-  AiChapterFinder(this.apiKey, {http.Client? client})
-      : _http = client ?? http.Client();
+  AiChapterFinder(this._ai);
 
   Future<AiFinding> find(PageBlocks page, ContentGuess? hint) async {
-    final body = jsonEncode({
-      'model': model,
-      'max_tokens': 1024,
-      'system': _system,
-      'messages': [
-        {'role': 'user', 'content': describePage(page, hint)},
-      ],
-      'output_config': {
-        'format': {'type': 'json_schema', 'schema': _schema},
-      },
-    });
-
-    final response = await _send(body);
-    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
-    final stop = json['stop_reason'];
-    if (stop == 'refusal' || stop == 'max_tokens') {
-      throw AiFinderError('The AI could not finish ($stop).');
-    }
-    final text = (json['content'] as List)
-        .whereType<Map>()
-        .where((b) => b['type'] == 'text')
-        .map((b) => b['text'] as String)
-        .join();
-    return _parse(jsonDecode(text) as Map, page);
-  }
-
-  Future<http.Response> _send(String body) async {
-    for (var attempt = 0;; attempt++) {
-      final http.Response response;
-      try {
-        response = await _http
-            .post(_endpoint,
-                headers: {
-                  'content-type': 'application/json',
-                  'x-api-key': apiKey,
-                  'anthropic-version': '2023-06-01',
-                },
-                body: body)
-            .timeout(const Duration(seconds: 60));
-      } on Exception catch (e) {
-        if (attempt == 0) continue;
-        throw AiFinderError('Could not reach the AI service ($e).',
-            transient: true);
-      }
-      final code = response.statusCode;
-      if (code == 200) return response;
-      final retryable = code == 429 || code == 529 || code >= 500;
-      if (retryable && attempt == 0) {
-        await Future<void>.delayed(const Duration(seconds: 2));
-        continue;
-      }
-      throw AiFinderError(_explain(code, response.body), transient: retryable);
-    }
-  }
-
-  static String _explain(int code, String body) {
-    String detail = '';
-    try {
-      detail = ((jsonDecode(body) as Map)['error'] as Map)['message'] as String;
-    } catch (_) {}
-    return switch (code) {
-      401 => 'Your Anthropic API key was rejected. Check it in Settings.',
-      402 => 'Your Anthropic account is out of credits.',
-      403 => 'This API key is not allowed to use $model.',
-      429 => 'Too many AI requests right now; try again in a minute.',
-      529 => 'The AI service is overloaded; try again shortly.',
-      _ => 'AI request failed (HTTP $code). $detail'.trim(),
-    };
+    // Provider failures are [AiError]s with user-readable text; the
+    // extractor turns them into a note and falls back to the heuristic.
+    final response = await _ai.generate(
+      AiFeature.chapterFinding,
+      AiRequest(
+        system: _system,
+        messages: [AiMessage.user(describePage(page, hint))],
+        jsonSchema: _schema,
+        schemaName: 'chapter_blocks',
+        maxTokens: 1024,
+      ),
+    );
+    return _parse(response.jsonObject(), page);
   }
 
   AiFinding _parse(Map json, PageBlocks page) {

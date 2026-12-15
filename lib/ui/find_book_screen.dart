@@ -1,3 +1,4 @@
+import '../ai/ai_types.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -118,7 +119,7 @@ class _FindBookScreenState extends State<FindBookScreen> {
       _aiError = null;
     });
     try {
-      final hits = await AiWebSearch(_s.settings.apiKey!).search(_lastQuery);
+      final hits = await AiWebSearch(_s.ai).search(_lastQuery);
       if (!mounted) return;
       setState(() {
         _aiHits = hits;
@@ -294,7 +295,7 @@ class _FindBookScreenState extends State<FindBookScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final result = _result;
-    final hasKey = _s.settings.hasApiKey;
+    final hasKey = _s.ai.isAvailable(AiFeature.webSearch);
     final allDownloads = result == null
         ? const <SearchHit>[]
         : [...result.downloads, ..._moreDownloads];
@@ -687,8 +688,9 @@ class _HitTile extends StatelessWidget {
   }
 }
 
-/// For novels neither lightnovel.to nor the free libraries have: ask Claude
-/// to search the whole web. Only shown when the user has an API key.
+/// For novels neither lightnovel.to nor the free libraries have: ask the AI
+/// to search the whole web. Only shown when the chosen AI provider can
+/// search the web.
 class _AiCard extends StatelessWidget {
   final bool busy;
   final String? error;
@@ -709,8 +711,9 @@ class _AiCard extends StatelessWidget {
             Text("Still can't find it?", style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             const Text(
-              'Let Claude search the web for a place to read it free online. '
-              'Uses your Claude (Anthropic) API key and costs a few cents.',
+              'Let your AI provider search the web for a place to read it free '
+              'online. Your search words are sent to it, with your own API '
+              'key, and it usually costs a few cents.',
             ),
             if (error != null) ...[
               const SizedBox(height: 8),

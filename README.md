@@ -27,10 +27,10 @@ Turn <b style="color:#7C3AED;">web novels</b>, <b style="color:#059669;">EPUBs</
 
 | Way in | What happens | Status |
 |---|---|---|
-| 🔍 **Find a book** | Type a title → <font color="#7C3AED"><b>lightnovel.to</b></font> first for read-online, else <font color="#059669"><b>Standard Ebooks / Gutenberg / Wikisource (incl. Telugu)</b></font> EPUB download. Optional Claude web-search fallback. | ✅ Working |
+| 🔍 **Find a book** | Type a title → <font color="#7C3AED"><b>lightnovel.to</b></font> first for read-online, else <font color="#059669"><b>Standard Ebooks / Gutenberg / Wikisource (incl. Telugu)</b></font> EPUB download. Optional AI web-search fallback (any provider that can search the web). | ✅ Working |
 | 🔗 **Add web link** | Paste a chapter URL → story text extracted, <b>next-chapter</b> followed as you listen, chapters cached. | ✅ Working |
 | 📄 **Import EPUB / PDF** | EPUB 2/3 TOC. Text-PDFs rebuilt (headers/footers stripped, chapters from bookmarks / TOC / headings). | ✅ Working / <font color="#DC2626">scanned PDFs rejected — not built</font> |
-| 📸 **Photos of pages** | Camera/gallery → reorder → OCR → edit → save as book or append over sittings. ML Kit offline (Latin only, Android) or Claude Opus (any language incl. Telugu, ~2–3¢/page). | ✅ Code-complete, <font color="#F59E0B">phone-untested</font> |
+| 📸 **Photos of pages** | Camera/gallery → reorder → OCR → edit → save as book or append over sittings. ML Kit offline (Latin only, Android) or an AI provider that reads images (any language incl. Telugu; cost depends on the provider and model). | ✅ Code-complete, <font color="#F59E0B">phone-untested</font> |
 
 ### <span style="color:#059669;">🎙️ Listen your way</span>
 
@@ -82,6 +82,53 @@ flutter test integration_test/windows_smoke_test.dart -d windows     # optional 
 
 ---
 
+## 🤖 AI providers (optional)
+
+Everything works without AI. A provider adds smarter chapter finding on new
+sites, photo page reading in any language (including Telugu) and web search for
+books. **Settings → AI Providers** supports Anthropic Claude, OpenAI, Google
+Gemini, DeepSeek, OpenRouter, Groq and Mistral. You bring your own key; there
+is no LN Audiobook account or server.
+
+1. Open Settings → AI Providers, tap a provider, paste its key (eye icon to
+   show/hide) and **Save key**. The app checks it immediately; **Test
+   connection** repeats the check without spending tokens.
+2. Several providers can hold a key at once. Mark one **active**; it serves
+   every feature unless a feature has its own override (Features list).
+3. Pick a model per provider, or leave it on **Automatic** (the app chooses a
+   suitable model per feature: Claude uses Haiku for chapter finding and Opus for
+   photo reading and search, as before). The list is fetched live from the
+   provider; a built-in list is used if that fails, and any model ID can be typed.
+4. A feature will only accept a model that has what it needs (photo reading
+   needs vision, web search needs a search tool). DeepSeek has no vision or
+   search, Mistral and Groq have no search here, only Groq's Llama 4 models read
+   images, and so on; unsupported choices are greyed out with the reason.
+
+| Provider | Key from | Chapter finding | Photo reading | Web search |
+|---|---|---|---|---|
+| Claude | console.anthropic.com | yes | yes | yes |
+| OpenAI | platform.openai.com | yes | yes | yes (Responses API) |
+| Gemini | aistudio.google.com | yes | yes | yes (Google Search) |
+| DeepSeek | platform.deepseek.com | yes (JSON mode) | no | no |
+| OpenRouter | openrouter.ai | model-dependent | model-dependent | yes (web plugin) |
+| Groq | console.groq.com | yes | Llama 4 models | no |
+| Mistral | console.mistral.ai | yes | vision models | no |
+
+**Privacy.** Using a provider sends what a feature needs straight from your
+device to that provider with your key: the page text and links for chapter
+finding, the photo for page reading, your search words for web search. That
+provider's privacy terms and billing apply. Keys are stored only in secure
+storage (Android Keystore; on Windows the per-user DPAPI-encrypted store), are
+masked after saving (last four characters), are never written to
+`settings.json` or logs, and are scrubbed from error text. **Delete all keys**
+is at the bottom of the screen. Existing Claude users keep their saved key and
+nothing needs re-entering.
+
+Adding a provider: write one adapter in `lib/ai/providers/` and list it in
+`lib/ai/registry.dart` (see `docs/AUDIT-ai-providers.md` for the design).
+
+---
+
 ## <span style="color:#2563EB;">📖 How it works</span>
 
 ```
@@ -93,11 +140,11 @@ Library / Book
 ```
 
 **Extraction ladder** — `lib/web/chapter_extractor.dart`:
-`saved per-site recipe` → `Claude Haiku picks blocks (needs key, returns block numbers only — never story text)` → `offline heuristic`
+`saved per-site recipe` → `AI provider picks blocks (optional key, returns block numbers only — never story text)` → `offline heuristic`
 
 **Composition root:** `AppServices` (`lib/services/app_services.dart`) — `Settings`, `VoiceService`, `Library`, `RecipeStore`, `PageFetcher`, single `AudioPlayer`, `ReaderController`, `PlaybackLog`. Screens read it directly. No Riverpod/Bloc — just `ChangeNotifier`.
 
-**On disk (app support dir):** `settings.json` • `site_recipes.json` • `playback_log.txt` • `voices/` • `library/library.json` (atomic via `.tmp`) • `library/books/<id>/chapter_N.json` • `library/audio/` (+ `format` marker). API key lives in **secure storage**, never `settings.json`.
+**On disk (app support dir):** `settings.json` • `site_recipes.json` • `playback_log.txt` • `voices/` • `library/library.json` (atomic via `.tmp`) • `library/books/<id>/chapter_N.json` • `library/audio/` (+ `format` marker). AI provider keys live in **secure storage**, never `settings.json` (which holds only the non-secret choice of provider/model).
 
 <details>
 <summary><b>📁 Folder map</b></summary>
@@ -109,7 +156,7 @@ Library / Book
 | `lib/text/` | `sentences.dart` • `numbers.dart` • `telugu.dart` |
 | `lib/audio/` | `wav.dart` • `loudness.dart` |
 | `lib/web/` | `page_fetcher` • `browser_fetcher` (headless WebView) • `page_blocks` → `heuristic` / `ai_finder` / `site_recipes` → `chapter_extractor` • `chapter_splitter` |
-| `lib/books/` | `epub` • `pdf_book` • `importer` (isolate) • `page_reader` (ML Kit / Claude OCR) • `ocr_text` • `photo_book` |
+| `lib/books/` | `epub` • `pdf_book` • `importer` (isolate) • `page_reader` (ML Kit / AI OCR) • `ocr_text` • `photo_book` |
 | `lib/search/` | `book_search` • `book_download` • `ai_web_search` |
 | `lib/services/` | settings, voice service, playback log, share intents, background-play |
 | `lib/ui/` | one file per screen + `theme.dart` |
@@ -127,7 +174,7 @@ Library / Book
 ![sherpa-onnx](https://img.shields.io/badge/sherpa__onnx-TTS-7C3AED?style=flat)
 ![just_audio](https://img.shields.io/badge/just__audio-playback-059669?style=flat)
 ![ML Kit](https://img.shields.io/badge/ML_Kit-OCR-F59E0B?style=flat&logo=google&logoColor=white)
-![Anthropic](https://img.shields.io/badge/Claude-Haiku_/_Opus-D97757?style=flat)
+![AI providers](https://img.shields.io/badge/AI-7_providers_(optional)-D97757?style=flat)
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=flat&logo=kotlin&logoColor=white)
 
 TTS on-device (`sherpa_onnx`: Piper / Supertonic / Kokoro / Kitten) • Playback `just_audio` + `just_audio_background` + `audio_session` (Windows: `just_audio_media_kit`) • Content `html` `xml` `archive` `syncfusion_flutter_pdf` `google_mlkit_text_recognition` `image_picker` `file_picker` `flutter_inappwebview@6.2.0-beta.3` `http` `flutter_secure_storage`

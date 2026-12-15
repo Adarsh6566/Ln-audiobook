@@ -5,6 +5,15 @@ Per-entry detail lives in the commit messages and linked GitHub issues.
 
 ## Unreleased
 
+### Added: AI Providers (Claude, OpenAI, Gemini, DeepSeek, OpenRouter, Groq, Mistral)
+- Settings → **AI Providers**: one key per provider (masked after saving, show/hide while typing, replace, remove, **Test connection**, **Delete all keys**), a chosen model per provider (live model list with context sizes and capabilities, built-in list as a fallback, any model ID can be typed), an active provider, and an optional override per feature (chapter finding, photo page reading, web search). A model that lacks what a feature needs (for example images for photo reading) cannot be chosen for it.
+- The three AI features (chapter finding, photo OCR, web search) now go through one provider-independent `AiService`; each provider has its own adapter (auth, token-limit parameter, JSON/schema support, vision limits, web-search mechanism, error codes), with typed, readable errors for a rejected key, no credits, rate limit, unavailable model, network failure and malformed reply. Streaming is implemented for Claude, OpenAI-style providers and Gemini (no feature uses it yet).
+- Existing Claude users: the saved key stays where it was and Claude stays active with the same models as before (Haiku 4.5 for chapter finding, Opus 5.5 for photo reading and search). Nothing to re-enter; old `settings.json` files load unchanged.
+- Keys are scrubbed from error text; the AI screen says plainly that using a provider sends the relevant content to it.
+- Photo import: the AI option now shows the chosen provider and why it is unavailable (no key, or the model cannot read images); the per-page cost estimate is shown only for Claude.
+- Not changed: `Library.audioFormat`, Book JSON, pinned dependencies, the offline fallbacks (basic detection, ML Kit), rule 6 (chapter finding returns block numbers and links only).
+- Not verified: real calls to any provider (needs real keys; tests use a fake HTTP client against each provider's documented API shape), Android/phone behaviour.
+
 ## 0.7.2+18 — 2026-12-15
 
 ### Fixed: cloned voices

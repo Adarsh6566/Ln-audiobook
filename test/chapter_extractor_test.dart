@@ -1,6 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:audiobook/ai/ai_service.dart';
+import 'package:audiobook/ai/ai_config.dart';
+import 'package:audiobook/ai/key_store.dart';
+import 'package:audiobook/ai/registry.dart';
 import 'package:audiobook/web/ai_finder.dart';
 import 'package:audiobook/web/chapter_extractor.dart';
 import 'package:audiobook/web/page_blocks.dart';
@@ -65,6 +69,21 @@ MockClient _fakeClaude(Map<String, Object?> finding, List<http.Request> log,
   });
 }
 
+/// An [AiService] set up as an app with a Claude key would be, talking to
+/// [client] instead of the network.
+Future<AiService> _claudeService(MockClient client,
+    {String key = 'sk-test-1234567890'}) async {
+  final providers = builtInProviders();
+  final store = AiKeyStore(
+      MemoryKeyBackend({'anthropic_api_key': key}), providers);
+  await store.load();
+  return AiService(
+      keys: store,
+      config: () => const AiConfig(),
+      client: client,
+      retryDelay: Duration.zero);
+}
+
 void main() {
   late Directory tmp;
   late RecipeStore recipes;
@@ -89,8 +108,7 @@ void main() {
     final log = <http.Request>[];
     final page = PageBlocks.parse(_chapterPage(12, _story12), url12);
     final (start, end) = storyRange(page);
-    final finder = AiChapterFinder('sk-test',
-        client: _fakeClaude({
+    final finder = AiChapterFinder(await _claudeService(_fakeClaude({
           'title': 'Chapter 12',
           'story_ranges': [
             {'start': end, 'end': start + 3}, // reversed on purpose
@@ -98,12 +116,12 @@ void main() {
           ],
           'next_chapter_url': '/n/great/13',
           'previous_chapter_url': null,
-        }, log));
+        }, log)));
 
     final finding = await finder.find(page, null);
 
     final request = log.single;
-    expect(request.headers['x-api-key'], 'sk-test');
+    expect(request.headers['x-api-key'], 'sk-test-1234567890');
     expect(request.headers['anthropic-version'], '2023-06-01');
     final body = jsonDecode(request.body) as Map;
     expect(body['model'], 'claude-haiku-4-5');
@@ -122,7 +140,7 @@ void main() {
       () async {
     final log = <http.Request>[];
     final extractor = ChapterExtractor(recipes,
-        AiChapterFinder('bad', client: _fakeClaude({}, log, status: 401)));
+        AiChapterFinder(await _claudeService(_fakeClaude({}, log, status: 401))));
 
     final chapter =
         await extractor.extract(_chapterPage(12, _story12), url12);
@@ -140,15 +158,14 @@ void main() {
     final log = <http.Request>[];
     final extractor = ChapterExtractor(
         recipes,
-        AiChapterFinder('sk-test',
-            client: _fakeClaude({
-              'title': 'Chapter 12',
-              'story_ranges': [
-                {'start': start, 'end': end},
-              ],
-              'next_chapter_url': 'https://novel.test/n/great/13',
-              'previous_chapter_url': null,
-            }, log)));
+        AiChapterFinder(await _claudeService(_fakeClaude({
+          'title': 'Chapter 12',
+          'story_ranges': [
+            {'start': start, 'end': end},
+          ],
+          'next_chapter_url': 'https://novel.test/n/great/13',
+          'previous_chapter_url': null,
+        }, log))));
 
     final ch12 = await extractor.extract(_chapterPage(12, _story12), url12);
     expect(ch12.method, ExtractMethod.ai);

@@ -1,5 +1,5 @@
 /// For stories the libraries don't have (niche web and light novels):
-/// Claude searches the web for where the story can be read free online and
+/// the AI provider searches the web for where the story can be read free online and
 /// returns the address of its first chapter. The chapter page is then opened
 /// in the normal "add link" screen, which checks that story text and a
 /// "next chapter" link really come out of it before anything is saved.
@@ -7,19 +7,14 @@ library;
 
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
+import '../ai/ai_service.dart';
+import '../ai/ai_types.dart';
 import 'book_search.dart';
 
 class AiWebSearch {
-  static const model = 'claude-opus-5-5';
-  static final _endpoint = Uri.parse('https://api.anthropic.com/v1/messages');
+  final AiService _ai;
 
-  final String apiKey;
-  final http.Client _http;
-
-  AiWebSearch(this.apiKey, {http.Client? client})
-      : _http = client ?? http.Client();
+  AiWebSearch(this._ai);
 
   static const _system =
       'You help a listener find where a novel can be read for free online, '
@@ -39,69 +34,26 @@ class AiWebSearch {
       '{"results":[]} when nothing is found.';
 
   Future<List<SearchHit>> search(String query) async {
-    final messages = <Map<String, Object?>>[
-      {'role': 'user', 'content': 'Find where I can read "$query" online.'},
-    ];
-    // Web searches run in a loop on the server; a long one pauses and is
-    // resumed by sending the conversation back as it stands.
-    for (var round = 0; round < 3; round++) {
-      final json = await _send(messages);
-      final stop = json['stop_reason'];
-      final content = json['content'] as List;
-      if (stop == 'pause_turn') {
-        messages.add({'role': 'assistant', 'content': content});
-        continue;
-      }
-      if (stop == 'refusal') {
-        throw const SearchError('The AI declined this search.');
-      }
-      final text = content
-          .whereType<Map>()
-          .where((b) => b['type'] == 'text')
-          .map((b) => b['text'] as String)
-          .join();
-      return parseAiResults(text);
-    }
-    throw const SearchError('The web search took too long; try again.');
-  }
-
-  Future<Map> _send(List<Map<String, Object?>> messages) async {
-    final body = jsonEncode({
-      'model': model,
-      'max_tokens': 16000,
-      'system': _system,
-      'messages': messages,
-      'tools': [
-        {'type': 'web_search_20260209', 'name': 'web_search', 'max_uses': 6},
-      ],
-      'output_config': {'effort': 'low'},
-      'fallbacks': 'default',
-    });
-    final http.Response r;
     try {
-      r = await _http
-          .post(_endpoint,
-              headers: {
-                'content-type': 'application/json',
-                'x-api-key': apiKey,
-                'anthropic-version': '2023-06-01',
-                'anthropic-beta': 'server-side-fallback-2026-07-01',
-              },
-              body: body)
-          .timeout(const Duration(seconds: 180));
-    } on Exception catch (e) {
-      throw SearchError('Could not reach the AI service ($e).');
+      final response = await _ai.generate(
+        AiFeature.webSearch,
+        AiRequest(
+          system: _system,
+          messages: [AiMessage.user('Find where I can read "$query" online.')],
+          maxTokens: 16000,
+          webSearch: true,
+          lowEffort: true,
+          requireComplete: false, // a cut-off answer may still hold results
+          timeout: const Duration(seconds: 180),
+          retries: 0,
+        ),
+      );
+      return parseAiResults(response.text);
+    } on AiRefusedError {
+      throw const SearchError('The AI declined this search.');
+    } on AiError catch (e) {
+      throw SearchError('$e');
     }
-    if (r.statusCode != 200) {
-      throw SearchError(switch (r.statusCode) {
-        401 => 'Your Anthropic API key was rejected. Check it in Settings.',
-        402 => 'Your Anthropic account is out of credits.',
-        429 => 'Too many AI requests right now; try again in a minute.',
-        529 => 'The AI service is overloaded; try again shortly.',
-        final c => 'AI search failed (HTTP $c).',
-      });
-    }
-    return jsonDecode(utf8.decode(r.bodyBytes)) as Map;
   }
 }
 
